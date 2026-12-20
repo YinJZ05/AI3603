@@ -1,0 +1,1 @@
+{"target": 500, "effective": 502, "split": {"train": {"wood": 277, "table": 86, "pickaxe": 81, "shelter": 26}, "val": {"wood": 19, "table": 6, "pickaxe": 5, "shelter": 2}}, "episodes": 122, "complete": true}

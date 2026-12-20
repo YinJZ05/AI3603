@@ -1,0 +1,1 @@
+{"target": {"wood": 5000, "shelter": 2000}, "effective": {"wood": 5004, "shelter": 2001}, "split": {"train": {"wood": 4876, "shelter": 1755}, "val": {"wood": 128, "shelter": 246}}, "complete": true, "episodes": 313, "published_episodes": 313}
