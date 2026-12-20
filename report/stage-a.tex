@@ -1,0 +1,59 @@
+% !TEX program = xelatex
+\documentclass[UTF8,10pt,fontset=fandol,a4paper]{ctexart}
+\usepackage[margin=21mm,top=19mm,bottom=18mm]{geometry}
+\usepackage{xcolor,booktabs,tabularx}
+\definecolor{ink}{HTML}{172E47}
+\definecolor{ocean}{HTML}{00766D}
+\definecolor{muted}{HTML}{52657A}
+\definecolor{old}{HTML}{96A7BD}
+\pagestyle{empty}
+\setlength\parindent{0pt}
+\setlength\parskip{4pt}
+\newcommand{\topic}[1]{\par\vspace{6pt}{\large\bfseries\color{ocean}#1}\par}
+\newcommand{\barpair}[2]{\begin{tabular}{@{}l@{}}\color{old}\rule{#1mm}{3.6pt}\\[-7pt]\color{ocean}\rule{#2mm}{3.6pt}\end{tabular}}
+\begin{document}
+\color{ink}
+{\small\color{muted} AI3603 \quad / \quad MINECRAFT \quad / \quad 路线 4 \hfill 阶段 A \quad 2026.12.20}\par
+\vspace{5pt}
+{\LARGE\bfseries 第二版专家能更稳定地建成庇护所}\par
+同图测试中，封顶后安全停留的成功局从 9 局增加到 14 局。两版整日生存均为 19/20。以下数据来自真实 MineRL 环境，专家在训练端可读取特权网格。
+
+\topic{同图实验}
+按任务、种子和接管前等待时长配对，共比较 62 组。另有 2 局第一版提前截断、14 局补充庇护样本，均不计入配对。每个版本在每张任务地图上运行一次。\par
+\vspace{2pt}
+{\small\color{muted} 成功比例，横条满长代表 100\% \hfill \textcolor{old}{\rule{10mm}{4pt}} 第一版 \quad \textcolor{ocean}{\rule{10mm}{4pt}} 第二版}\par
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrlr@{}}
+\toprule
+成功条件 & 第一版 & 第二版 & 成功比例 & 变化（百分点）\\
+\midrule
+1200 刻内取到首根原木 & 21/28 & 25/28 & \barpair{37.5}{44.64} & $+14.3$\\
+获得 3 根原木 & 24/28 & 24/28 & \barpair{42.86}{42.86} & 0.0\\
+获得 3 根原木且局末存活 & 24/28 & 23/28 & \barpair{42.86}{41.07} & $-3.6$\\
+有效封顶 & 10/14 & 14/14 & \barpair{35.71}{50} & $+28.6$\\
+封顶后停留 400 刻且存活 & 9/14 & 14/14 & \barpair{32.14}{50} & $+35.7$\\
+整局在 12600 刻内封顶 & 17/20 & 19/20 & \barpair{42.5}{47.5} & $+10.0$\\
+存活一天 & 19/20 & 19/20 & \barpair{47.5}{47.5} & 0.0\\
+\bottomrule
+\end{tabular*}
+
+\topic{策略改动与样本质量}
+第二版专家在开挖前检查脚下三层材料，并避开临近的水和岩浆。它限制重复封顶，脱险后连续两次确认站稳才恢复任务。采木受阻时会放弃旧目标并转向。配对庇护局的封顶尝试从 205 次降至 18 次。采木速度有所改善，但仍需关注采木后死亡的情况。
+
+在 20 组整局实验中，第二版记录了 85 次多选决策。按地图、资源和阶段去重后保留 71 次，单张地图占比最高为 9.9\%。扩采后再按地图划分，防止相邻画面跨训练集与验证集。
+
+\topic{交付给底层控制器和高层规划器的数据}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrl@{}}
+\toprule
+数据 & 训练 & 验证 & 合计 & 标签分布\\
+\midrule
+宏动作 & 6631 & 374 & 7005 & 采木 5004，庇护 2001\\
+技能选择 & 470 & 32 & 502 & 采木 296，工作台 92，木镐 86，庇护 28\\
+\bottomrule
+\end{tabular*}
+规划验证集只有 2 条庇护决策。122 条规划轨迹中有 93 条提前结束，不能据此推算整日胜率。
+
+\topic{固定十张评测地图上的三项基线}
+空动作、白天脚本和随机合法宏动作分别完成 1、1、7 局，生存步数中位数为 17168、18090.5、23998.5。三项基线均使用标准观测。专家配对实验采用另一组地图，学生模型需单独评测。
+\vfill
+{\footnotesize\color{muted}数据来源\quad \texttt{runs/paired\_v2/comparison.json}\quad \texttt{runs/route4\_extended/}\quad \texttt{results/baselines/}}
+\end{document}

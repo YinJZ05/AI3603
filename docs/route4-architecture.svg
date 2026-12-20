@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1280" viewBox="0 0 1600 1280" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<title>Minecraft 生存一天 · 路线 4 架构与四人分工</title>
+<desc>专家动作训练执行器，专家目标训练规划器，冻结执行器的独立尝试训练技能评估网络。运行时，规划偏好和成功率、耗时、风险共同决定目标。</desc>
+<defs><marker id="link" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#486078" /></marker>
+<marker id="model" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#2855B5" /></marker>
+<marker id="loop" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#6740A3" /></marker>
+</defs>
+<rect x="0" y="0" width="1600" height="1280" rx="0" fill="#F7F9FC" stroke="none" stroke-width="1.5"/>
+<rect x="0" y="0" width="1600" height="114" rx="0" fill="#122A41" stroke="none" stroke-width="1.5"/>
+<g transform="translate(54 18)"><path fill="#8FBD72" d="M0 20L36 1L72 20L36 39Z"/><path fill="#97653F" d="M0 20L36 39V80L0 61Z"/><path fill="#704634" d="M72 20L36 39V80L72 61Z"/><path fill="#59A584" d="M0 20L36 39V53L23 46V52L13 47V36L0 29Z"/><path fill="#32836B" d="M72 20L36 39V53L48 47V55L59 49V37L72 30Z"/><path fill="#B0D884" d="M15 19L28 12L41 19L28 26Z"/></g>
+<text x="150" y="54" text-anchor="start" font-size="36" font-weight="700" fill="white">Minecraft 生存一天</text>
+<text x="150" y="88" text-anchor="start" font-size="22" font-weight="500" fill="#B6D1E6">路线 4   /   分层模仿学习与技能评估</text>
+<text x="1540" y="66" text-anchor="end" font-size="23" font-weight="500" fill="#D5E8F5">专家示范提供决策标签，学生执行结果用于估计可行性</text>
+<text x="60" y="164" text-anchor="start" font-size="27" font-weight="700" fill="#16314B">01   阶段与分工</text>
+<text x="1540" y="164" text-anchor="end" font-size="20" font-weight="400" fill="#405A74">每人负责一个阶段，按数据和模型接口交接</text>
+<rect x="60" y="188" width="328" height="134" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<rect x="78" y="205" width="33" height="33" fill="#007368" rx="8" stroke="none" stroke-width="1.5"/>
+<text x="94.5" y="230" text-anchor="middle" font-size="22" font-weight="700" fill="white">A</text>
+<text x="124" y="231" text-anchor="start" font-size="24" font-weight="700" fill="#007368">专家与数据</text>
+<text x="79" y="269" text-anchor="start" font-size="21" font-weight="400" fill="#32475F">环境、三基线、分层示范</text>
+<text x="79" y="300" text-anchor="start" font-size="20" font-weight="400" fill="#455F79">动作标签与技能选择标签</text>
+<path d="M392 255 h44" fill="none" stroke="#486078" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#link)"/>
+<rect x="444" y="188" width="328" height="134" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<rect x="462" y="205" width="33" height="33" fill="#2855B5" rx="8" stroke="none" stroke-width="1.5"/>
+<text x="478.5" y="230" text-anchor="middle" font-size="22" font-weight="700" fill="white">B</text>
+<text x="508" y="231" text-anchor="start" font-size="24" font-weight="700" fill="#2855B5">技能执行与采样</text>
+<text x="463" y="269" text-anchor="start" font-size="21" font-weight="400" fill="#32475F">训练底层策略，冻结执行器</text>
+<text x="463" y="300" text-anchor="start" font-size="20" font-weight="400" fill="#455F79">技能权重与独立尝试记录</text>
+<path d="M776 255 h44" fill="none" stroke="#486078" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#link)"/>
+<rect x="828" y="188" width="328" height="134" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<rect x="846" y="205" width="33" height="33" fill="#6740A3" rx="8" stroke="none" stroke-width="1.5"/>
+<text x="862.5" y="230" text-anchor="middle" font-size="22" font-weight="700" fill="white">C</text>
+<text x="892" y="231" text-anchor="start" font-size="24" font-weight="700" fill="#6740A3">规划与评估</text>
+<text x="847" y="269" text-anchor="start" font-size="21" font-weight="400" fill="#32475F">训练规划器和三头评估网络</text>
+<text x="847" y="300" text-anchor="start" font-size="20" font-weight="400" fill="#455F79">高层权重与评分接口</text>
+<path d="M1160 255 h44" fill="none" stroke="#486078" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#link)"/>
+<rect x="1212" y="188" width="328" height="134" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<rect x="1230" y="205" width="33" height="33" fill="#A44A0F" rx="8" stroke="none" stroke-width="1.5"/>
+<text x="1246.5" y="230" text-anchor="middle" font-size="22" font-weight="700" fill="white">D</text>
+<text x="1276" y="231" text-anchor="start" font-size="24" font-weight="700" fill="#A44A0F">集成与评测</text>
+<text x="1231" y="269" text-anchor="start" font-size="21" font-weight="400" fill="#32475F">技能选择、安全控制与消融</text>
+<text x="1231" y="300" text-anchor="start" font-size="20" font-weight="400" fill="#455F79">提交入口、回放与报告</text>
+<text x="60" y="378" text-anchor="start" font-size="27" font-weight="700" fill="#16314B">02   训练数据与监督目标</text>
+<text x="1540" y="378" text-anchor="end" font-size="20" font-weight="400" fill="#405A74">按世界种子划分数据集，正式评测轨迹不参与训练</text>
+<rect x="32" y="397" width="1536" height="385" fill="#ECF1F7" rx="20" stroke="none" stroke-width="1.5"/>
+<text x="76" y="435" text-anchor="start" font-size="21" font-weight="600" fill="#405A74">数据来源与样本粒度</text>
+<text x="590" y="435" text-anchor="start" font-size="21" font-weight="600" fill="#405A74">训练模块与损失</text>
+<text x="1103" y="435" text-anchor="start" font-size="21" font-weight="600" fill="#405A74">推理输出</text>
+<rect x="60" y="450" width="435" height="96" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<text x="78" y="486" text-anchor="start" font-size="23" font-weight="700" fill="#2855B5">专家示范与 DAgger 纠错</text>
+<text x="78" y="521" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">每个宏动作一条专家动作标签</text>
+<path d="M500 498 h44" fill="none" stroke="#486078" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#link)"/>
+<rect x="554" y="450" width="458" height="96" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<text x="572" y="486" text-anchor="start" font-size="22" font-weight="700" fill="#2855B5">底层视觉策略  ·  BC + DAgger</text>
+<text x="572" y="521" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">画面、状态、目标 → 加权交叉熵</text>
+<path d="M1017 498 h44" fill="none" stroke="#486078" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#link)"/>
+<rect x="1071" y="450" width="469" height="96" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<text x="1089" y="486" text-anchor="start" font-size="23" font-weight="700" fill="#2855B5">33 个宏动作的分数</text>
+<text x="1089" y="521" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">采木与庇护共享同一套权重</text>
+<rect x="60" y="559" width="435" height="96" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<text x="78" y="595" text-anchor="start" font-size="23" font-weight="700" fill="#6740A3">整局专家示范与高层纠错</text>
+<text x="78" y="630" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">每次任务交接记录专家首选目标</text>
+<path d="M500 607 h44" fill="none" stroke="#486078" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#link)"/>
+<rect x="554" y="559" width="458" height="96" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<text x="572" y="595" text-anchor="start" font-size="22" font-weight="700" fill="#6740A3">高层规划器  ·  分层行为克隆</text>
+<text x="572" y="630" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">标准状态、候选集 → 掩码交叉熵</text>
+<path d="M1017 607 h44" fill="none" stroke="#486078" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#link)"/>
+<rect x="1071" y="559" width="469" height="96" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<text x="1089" y="595" text-anchor="start" font-size="23" font-weight="700" fill="#6740A3">技能偏好  π(g | s)</text>
+<text x="1089" y="630" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">当前状态下专家倾向选什么</text>
+<rect x="60" y="668" width="435" height="96" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<text x="78" y="704" text-anchor="start" font-size="23" font-weight="700" fill="#6740A3">冻结执行器独立尝试</text>
+<text x="78" y="739" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">每次实际执行记录成败、耗时和险情</text>
+<path d="M500 716 h44" fill="none" stroke="#486078" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#link)"/>
+<rect x="554" y="668" width="458" height="96" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<text x="572" y="704" text-anchor="start" font-size="22" font-weight="700" fill="#6740A3">技能评估网络  ·  共享特征与三个输出头</text>
+<text x="572" y="739" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">状态、候选技能 → 二分类、分桶、二分类</text>
+<path d="M1017 716 h44" fill="none" stroke="#486078" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#link)"/>
+<rect x="1071" y="668" width="469" height="96" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<text x="1089" y="704" text-anchor="start" font-size="23" font-weight="700" fill="#6740A3">成功率 p  /  耗时 T80  /  风险 r</text>
+<text x="1089" y="739" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">实际执行能力，按候选技能估计</text>
+<text x="60" y="837" text-anchor="start" font-size="27" font-weight="700" fill="#16314B">03   正式推理流程</text>
+<text x="1540" y="837" text-anchor="end" font-size="20" font-weight="400" fill="#405A74">仅使用标准观测和局内记忆，模型参数保持冻结</text>
+<rect x="60" y="948" width="293" height="165" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<text x="80" y="988" text-anchor="start" font-size="24" font-weight="700" fill="#007368">状态与可行技能</text>
+<text x="80" y="1026" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">图像、背包、时间、生命</text>
+<text x="80" y="1058" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">检查资源与技能前置条件</text>
+<text x="80" y="1090" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">紧急事件优先脱险</text>
+<rect x="414" y="865" width="383" height="133" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<text x="434" y="905" text-anchor="start" font-size="24" font-weight="700" fill="#6740A3">高层规划器</text>
+<text x="434" y="943" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">输入当前状态与可行技能集</text>
+<text x="434" y="975" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">输出各技能的偏好概率</text>
+<rect x="414" y="1056" width="383" height="134" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<text x="434" y="1096" text-anchor="start" font-size="24" font-weight="700" fill="#6740A3">技能评估网络</text>
+<text x="434" y="1134" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">逐个评估可行技能</text>
+<text x="434" y="1166" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">预测成功率、成功耗时与风险</text>
+<rect x="859" y="948" width="308" height="165" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<text x="879" y="988" text-anchor="start" font-size="24" font-weight="700" fill="#A44A0F">受约束的技能选择</text>
+<text x="879" y="1026" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">结合偏好、收益与风险</text>
+<text x="879" y="1058" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">预留庇护时间，排除超时项</text>
+<text x="879" y="1090" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">选择一个目标交给执行器</text>
+<rect x="1228" y="948" width="312" height="165" fill="#FFFFFF" rx="14" stroke="#CDDAE7" stroke-width="1.5"/>
+<text x="1248" y="988" text-anchor="start" font-size="24" font-weight="700" fill="#2855B5">执行与结果核验</text>
+<text x="1248" y="1026" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">采木、庇护调用视觉策略</text>
+<text x="1248" y="1058" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">工作台、木镐按配方执行</text>
+<text x="1248" y="1090" text-anchor="start" font-size="20" font-weight="400" fill="#32475F">核对背包、位移和遮蔽</text>
+<path d="M353 1030 H383 V931 H406" fill="none" stroke="#486078" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#link)"/>
+<path d="M353 1030 H383 V1123 H406" fill="none" stroke="#486078" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#link)"/>
+<path d="M797 931 H827 V998 H852" fill="none" stroke="#486078" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#link)"/>
+<path d="M797 1123 H827 V1064 H852" fill="none" stroke="#486078" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#link)"/>
+<path d="M1170 1030 H1220" fill="none" stroke="#486078" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#link)"/>
+<path d="M1384 1113 V1232 H205 V1121" fill="none" stroke="#6740A3" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#loop)"/>
+<rect x="403" y="1208" width="792" height="47" fill="#F7F9FC" rx="9" stroke="none" stroke-width="1.5"/>
+<text x="800" y="1240" text-anchor="middle" font-size="23" font-weight="600" fill="#6740A3">技能完成、失败、超时或遇险后更新状态，重新选择目标</text>
+</svg>
