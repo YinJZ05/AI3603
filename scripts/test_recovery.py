@@ -90,8 +90,9 @@ class RecoveryTest(unittest.TestCase):
     def test_anchor(self):
         shaft = ShaftProgress()
         self.s.update(y=70, yaw=0, wooden_pickaxe=0, dirt=2, cobblestone=0)
-        for i in range(24):
-            action = shaft.choose(self.s, "forward")
+        for i in range(2):
+            self.assertEqual(shaft.choose(self.s, "forward"), "sneak")
+        action = shaft.choose(self.s, "forward")
         self.assertEqual(action, "dig_down")
         self.s.update(y=68)
         self.assertEqual(shaft.choose(self.s, "forward"), "seal_above")
@@ -126,6 +127,21 @@ class RecoveryTest(unittest.TestCase):
         self.assertIsNone(t.choose(self.s,"shelter",1,grass,False,None))
         self.s["dirt"]=0
         self.assertIsNone(t.choose(self.s,"shelter",2,grass,True,None))
+
+    def test_surface_and_scan(self):
+        sand = np.full((64,64,3),[218,206,147],np.uint8)
+        snow = np.full((64,64,3),[225,228,240],np.uint8)
+        self.assertEqual(Terrain.surface(sand),(True,False))
+        self.assertEqual(Terrain.surface(snow),(False,True))
+        t = Terrain()
+        for i in range(6):
+            self.s.update(yaw=i*60)
+            a = sand.copy()
+            if i==4:
+                a[10:30,26:38]=[45,70,30]
+            move = t.scan(self.s,a)
+        self.assertEqual(move,"turn_left_big")
+        self.assertFalse(t.views)
 
     def test_swim(self):
         self.s["air"] = 100

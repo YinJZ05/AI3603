@@ -236,7 +236,10 @@ class ShaftProgress:
         x, y, z = s["x"], s["y"], s["z"]
         if self.anchor is None:
             self.search += 1
-            if self.search >= 24:
+            if s["dirt"] or s["cobblestone"]:
+                # Stop horizontal momentum before committing the episode's one shaft.
+                action = "sneak" if self.search<=2 else "dig_down"
+            elif self.search >= 24:
                 action = "dig_down"
             if action == "dig_down":
                 self.anchor = (x,y,z)
@@ -273,6 +276,12 @@ class Terrain:
         self.logs = None
         self.reason = None
         self.search = 0
+        self.views = []
+        self.next_scan = 0
+        self.scanning = False
+        self.soil = None
+        self.saw_sand = False
+        self.probes = 0
 
     @staticmethod
     def grass(pov):
@@ -281,9 +290,53 @@ class Terrain:
         r,g,b = pov[34:60,18:46].astype(float).transpose(2,0,1)
         return ((g > r*1.02) & (g > b*1.35) & (g > 38)).mean()
 
+    @staticmethod
+    def surface(pov):
+        if pov is None:
+            return False,False
+        r,g,b = pov[45:63,19:45].astype(float).transpose(2,0,1)
+        sand = (r>=g) & (g>.85*r) & (b<.83*g) & (b>.47*g) & (r>100)
+        snow = (b>165) & (g>165) & (r>155) & (abs(r-b)<36)
+        return sand.mean()>.4, snow.mean()>.55
+
+    @staticmethod
+    def vegetation(pov):
+        if pov is None:
+            return 0,0
+        # Suppress saturated green cactus pixels. Prefer foliage above the horizon.
+        r,g,b = pov[:42].astype(float).transpose(2,0,1)
+        green = (g>r*1.10) & (g>1.07*b) & (g>7) & (g<1.9*r)
+        canopy = green[:32].sum(axis=0)
+        weights = canopy*4 + green[32:].sum(axis=0)
+        if weights.sum()<24:
+            return 0,0
+        center = np.average(np.arange(64),weights=weights)
+        return weights.sum(), (center-31.5)*1.2
+
+    def scan(self,s,pov):
+        if abs(s["pitch"])>12:
+            return "look_level"
+        score,offset = self.vegetation(pov)
+        self.views.append((score,s["yaw"]+offset))
+        if len(self.views)<6:
+            return "turn_right_big"
+        score,yaw = max(self.views,key=lambda item:item[0])
+        self.views.clear()
+        self.scanning = False
+        if not score:
+            yaw = s["yaw"]+120
+        turns = round(((yaw-s["yaw"]+180)%360-180)/15)
+        side = "right" if turns>=0 else "left"
+        big,small = divmod(abs(turns),4)
+        self.plan.extend(["turn_"+side+"_big"]*big+["turn_"+side]*small)
+        self.plan.extend(["forward_jump","forward"]*(6 if score else 9))
+        return self.plan.popleft()
+
     def choose(self,s,goal,tries,pov,anchored,emergency):
         if emergency or s["air"] < 270 or goal not in ("wood","shelter") or anchored:
             self.plan.clear()
+            self.views.clear()
+            self.scanning = False
             self.path.clear()
             return None
         x,y,z = s["x"],s["y"],s["z"]
@@ -291,32 +344,78 @@ class Terrain:
         if goal=="wood" and s["log"] != self.logs:
             self.logs = s["log"]
             self.plan.clear()
+            self.views.clear()
+            self.scanning = False
             self.path.clear()
         if goal=="shelter" and (s["dirt"] or s["cobblestone"] or s["wooden_pickaxe"]):
             self.plan.clear()
             return None
         self.path.append((y,x,z))
         high,a,b = max(self.path)
-        if high-y >= 4 and tick>=self.until:
+        sand,snow = self.surface(pov)
+        self.saw_sand |= bool(sand)
+        if self.grass(pov)>.3 and abs(s["pitch"])<=15 and not sand:
+            self.soil = (x,z)
+        if high-y >= 5 and tick>=self.until:
             yaw = math.degrees(math.atan2(x-a,b-z))
             turns = round(((yaw-s["yaw"]+180)%360-180)/60)
             self.reason = "climb"
+            self.scanning = False
+            self.views.clear()
             self.plan = deque(["look_level"]+["turn_right_big" if turns>0 else "turn_left_big"]*abs(turns)
-                              +["forward_jump"]*3+["chop","forward_jump"]*2+["forward"] )
+                              +["forward_jump"]*2+["chop","look_up","chop","look_level","forward_jump"]*2)
             self.until = tick+280
             self.path.clear()
-        elif goal=="wood" and tries==0 and tick>0 and not self.plan and len(self.path)>1:
-            self.reason = "retarget"
-            self.plan.extend(["look_level","turn_right_big","turn_right_big"]+["forward_jump","forward"]*5)
+        if goal=="wood":
+            if tries==0 and tick>0 and len(self.path)>1 and not (self.plan and self.reason=="climb"):
+                self.plan.clear()
+                self.views.clear()
+                self.scanning = True
+                self.reason = "retarget"
+            # Carry emergency material across the next stretch of desert.
+            if (self.saw_sand and self.probes<2 and self.soil==(x,z)
+                    and not s.get("dirt") and not s.get("cobblestone")
+                    and not self.scanning and not self.plan and not self.logs
+                    and trunk_action(pov,s["pitch"])!="chop"):
+                self.reason = "prospect"
+                self.probes += 1
+                self.plan.extend(["look_down"]*4+["chop","forward","look_level"])
+            if sand and tick>=self.next_scan and not self.plan and not self.scanning:
+                self.scanning = True
+                self.reason = "grassland"
+            if self.scanning:
+                self.next_scan = tick+360
+                return self.scan(s,pov)
+            if self.plan and self.reason in ("retarget","grassland") and pov is not None and trunk_action(pov,s["pitch"])=="chop":
+                self.plan.clear()
+        elif self.reason!="climb" and not self.search:
+            self.plan.clear()
+            self.views.clear()
+            self.scanning = False
         if self.plan:
             return self.plan.popleft()
-        if goal=="shelter" and self.search<100:
+        self.reason = None
+        if goal=="shelter" and self.search<180:
             self.search += 1
             self.reason = "prospect"
-            if abs(s["pitch"])>20:
+            if abs(s["pitch"])>15:
                 return "look_level"
-            if self.grass(pov)>.19:
+            if self.grass(pov)>.16 or snow:
                 self.plan.extend(["look_down"]*3+["chop","forward","look_level"])
                 return "look_down"
-            return "turn_left_big" if self.search%13==0 else "forward_jump"
+            if self.soil and self.search<=120:
+                ax,az = self.soil
+                if math.hypot(ax-x,az-z)<2:
+                    self.soil = None
+                else:
+                    delta = (math.degrees(math.atan2(x-ax,az-z))-s["yaw"]+180)%360-180
+                    if abs(delta)>30:
+                        return "turn_right_big" if delta>0 else "turn_left_big"
+                    if self.search%9==0:
+                        return "chop"
+                    return "forward_jump"
+            if self.scanning or self.search%18==1:
+                self.scanning = True
+                return self.scan(s,pov)
+            return "forward_jump"
         return None
