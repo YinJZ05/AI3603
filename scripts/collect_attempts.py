@@ -57,6 +57,8 @@ def attempt(env, obs, policy, shaft, budget, row, remaining):
             break
         before = env.mem.ticks
         obs, _, done, info = env.step(MACRO_INDEX[macro])
+        if env.record and env.trace:
+            env.trace[-1]["override"] = getattr(policy, "override", None)
         steps += 1
         budget.record(info["ticks"] - before, int(steps == 1))
         s = env.state

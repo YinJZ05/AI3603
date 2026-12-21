@@ -96,3 +96,43 @@ class Recovery:
         self.prev = s.copy()
         self.last = action
         return action
+
+class Safety:
+    """Interrupt on fresh damage or a nearby saturated green hazard."""
+    def __init__(self):
+        self.life = None
+        self.plan = deque()
+        self.reason = None
+        self.last = None
+
+    @staticmethod
+    def ahead(pov):
+        if pov is None:
+            return False
+        r, g, b = pov[26:62, 15:49].astype(np.float32).transpose(2, 0, 1)
+        green = (g > 45) & (g > 1.65*r) & (g > 1.7*b)
+        return bool(green.sum() >= 75 and green.sum(axis=0).max() >= 7)
+
+    def choose(self, s, pov, goal):
+        hit = self.life is not None and s["life"] < self.life
+        self.life = s["life"]
+        self.reason = None
+        if s["air"] < 270:
+            self.plan.clear()
+            return None
+        if hit:
+            # Never keep backing into damage from behind.
+            if self.last == "back":
+                self.plan = deque(["forward_jump", "turn_left_big", "forward_jump"])
+            else:
+                self.plan = deque(["back", "back", "turn_right_big", "turn_right_big", "forward_jump"])
+            self.reason = "damage"
+        elif not self.plan and goal == "wood" and self.ahead(pov):
+            self.plan = deque(["back", "turn_left_big", "forward_jump"])
+            self.reason = "visual"
+        if self.plan:
+            self.reason = self.reason or "retreat"
+            self.last = self.plan.popleft()
+            return self.last
+        self.last = None
+        return None

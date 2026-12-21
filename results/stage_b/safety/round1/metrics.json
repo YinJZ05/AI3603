@@ -1,0 +1,102 @@
+{
+  "2006": {
+    "start": [
+      1.5,
+      69.0,
+      1.5
+    ],
+    "decisions": 2146,
+    "ticks": 23983,
+    "wood_ok": 2,
+    "wood_n": 9,
+    "logs": 2,
+    "first": 6352,
+    "right": 3,
+    "turn": 4,
+    "jump": 7,
+    "milestones": {
+      "table": 9216
+    },
+    "stop": "episode_end",
+    "version": "1b4d864d66578e0c6478453baadb64a4a32004f397585282c5e519ff03995435",
+    "life_min": 14.0,
+    "life_end": 20.0,
+    "hits": [
+      {
+        "tick": 1056,
+        "life": 19.0,
+        "next": "back"
+      },
+      {
+        "tick": 22592,
+        "life": 14.0,
+        "next": "back"
+      }
+    ],
+    "local_ticks": 1696,
+    "local_start": 7424,
+    "local_end": 9120,
+    "wood_ticks": 9136,
+    "events": {
+      "damage": [
+        1064,
+        22600
+      ],
+      "retreat": [
+        1072,
+        1080,
+        1088,
+        1096,
+        22608,
+        22616,
+        22624,
+        22632
+      ]
+    }
+  },
+  "2009": {
+    "start": [
+      -128.5,
+      74.0,
+      108.5
+    ],
+    "decisions": 461,
+    "ticks": 12920,
+    "wood_ok": 3,
+    "wood_n": 5,
+    "logs": 3,
+    "first": 2728,
+    "right": 2,
+    "turn": 3,
+    "jump": 6,
+    "milestones": {
+      "table": 3040,
+      "pickaxe": 3080,
+      "shelter": 12920
+    },
+    "stop": "success",
+    "version": "1b4d864d66578e0c6478453baadb64a4a32004f397585282c5e519ff03995435",
+    "life_min": 20.0,
+    "life_end": 20.0,
+    "hits": [],
+    "local_ticks": 576,
+    "local_start": 176,
+    "local_end": 752,
+    "wood_ticks": 3000,
+    "events": {
+      "visual": [
+        528,
+        1576,
+        1600
+      ],
+      "retreat": [
+        536,
+        544,
+        1584,
+        1592,
+        1608,
+        1616
+      ]
+    }
+  }
+}

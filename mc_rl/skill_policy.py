@@ -8,14 +8,14 @@ from mc_rl.hierarchy import GOALS, HORIZON, recipe_action, SEAL_DEADLINE
 from mc_rl.macros import MACROS, MACRO_INDEX, action_mask
 from mc_rl.models import load_checkpoint, to_tensors
 from mc_rl.stage_a import action_input
-from mc_rl.recovery import Recovery
+from mc_rl.recovery import Recovery, Safety
 
 
 
 class SkillPolicy:
     def __init__(self, path, device="cpu"):
         self.device = device
-        self.recovery = Recovery()
+        self.reset_episode()
         self.model, cfg = load_checkpoint(path, device)
         if (cfg.get("macros") != list(MACROS) or cfg.get("horizons") != HORIZON
                 or cfg.get("repeat") != 8 or self.model.pov_size != 64):
@@ -35,6 +35,11 @@ class SkillPolicy:
             digest.update(Path(__file__).with_name(name + ".py").read_bytes().replace(b"\r\n", b"\n"))
         self.version = digest.hexdigest()
 
+    def reset_episode(self):
+        self.recovery = Recovery()
+        self.safety = Safety()
+        self.override = None
+
     @torch.no_grad()
     def logits(self, batch, goal):
         if goal == "wood" and self.wood_model is not None:
@@ -49,13 +54,20 @@ class SkillPolicy:
     def choose(self, observation, state, goal, tries=0):
         if goal not in GOALS:
             raise ValueError(goal)
+        if state.get("ticks") == 0:
+            self.reset_episode()
+        if tries == 0:
+            self.recovery = Recovery()
+        emergency = self.safety.choose(state, observation.get("pov"), goal)
+        self.override = self.safety.reason
+        if emergency:
+            self.recovery = Recovery()
+            return emergency
         if goal in ("table", "pickaxe"):
             name = recipe_action(goal, state, tries)
             return name if action_mask(state)[MACRO_INDEX[name]] else None
         x = action_input(observation, state, goal)
         logits = self.logits(to_tensors({k: v[None] for k, v in x.items()}, self.device), goal)
-        if tries == 0:
-            self.recovery = Recovery()
         proposed = MACROS[int(logits.argmax(-1).item())]
         return self.recovery.choose(state, goal, proposed, x["pov"])
 

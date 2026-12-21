@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from mc_rl.recovery import Recovery, trunk_action
+from mc_rl.recovery import Recovery, Safety, trunk_action
 
 
 class RecoveryTest(unittest.TestCase):
@@ -38,6 +38,20 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(trunk_action(pov[:, ::-1], 0), "turn_right")
         pov[15:44, 28:37] = (42, 27, 11)
         self.assertEqual(trunk_action(pov, 0), "chop")
+
+    def test_damage(self):
+        guard = Safety()
+        self.s["life"] = 20
+        self.assertIsNone(guard.choose(self.s, None, "wood"))
+        self.s["life"] = 17
+        self.assertEqual(guard.choose(self.s, None, "wood"), "back")
+        self.s["life"] = 15
+        self.assertEqual(guard.choose(self.s, None, "wood"), "forward_jump")
+
+    def test_visible_hazard(self):
+        pov = np.zeros((64,64,3), np.uint8)
+        pov[30:50,28:36] = (10,100,10)
+        self.assertTrue(Safety.ahead(pov))
 
     def test_swim(self):
         self.s["air"] = 100
