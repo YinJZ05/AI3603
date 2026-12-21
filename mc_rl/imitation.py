@@ -160,7 +160,7 @@ def load_demos(paths, drop_tasks=(), drop_from=()):
 
 
 def train_bc(data, model=None, arch="cnn", epochs=20, batch_size=256, lr=3e-4, device="cuda",
-             balance=0.5, log_fn=print, val_frac=0.05, seed=0, augment=False):
+             balance=0.5, log_fn=print, val_frac=0.05, seed=0, augment=False, ema=False):
     """带类别重加权的交叉熵。balance=0 不加权，1 完全按类别频率倒数加权。"""
     from mc_rl.features import vector_size
 
@@ -205,6 +205,9 @@ def train_bc(data, model=None, arch="cnn", epochs=20, batch_size=256, lr=3e-4, d
     weights = weights / max((weights * freq).sum(), 1e-8)
     class_w = torch.as_tensor(weights, dtype=torch.float32, device=device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+    if ema:
+        from copy import deepcopy
+        average = deepcopy(model).requires_grad_(False)
     history = []
     best_score, best_state = -1.0, None
     for epoch in range(epochs):
@@ -225,7 +228,15 @@ def train_bc(data, model=None, arch="cnn", epochs=20, batch_size=256, lr=3e-4, d
                 gain = torch.empty(len(mb), 1, 1, 1, device=device).uniform_(.85, 1.15)
                 obs["pov"] = (x * gain).clamp(0, 255).permute(0, 2, 3, 1)
             losses.append(bc_step(model, optimizer, obs, labels, class_w))
-        acc = evaluate_bc(model, data, val_idx, device)
+            if ema:
+                with torch.no_grad():
+                    for dest, src in zip(average.state_dict().values(), model.state_dict().values()):
+                        if dest.is_floating_point():
+                            dest.lerp_(src, .04)
+                        else:
+                            dest.copy_(src)
+        candidate = average if ema else model
+        acc = evaluate_bc(candidate, data, val_idx, device)
         history.append({"epoch": epoch + 1, "loss": float(np.mean(losses)), "split": split,
                         "train_samples": len(train_idx), "val_samples": len(val_idx), **acc})
         log_fn(f"  BC epoch {epoch + 1:3d} loss {np.mean(losses):.3f} val_acc {acc['val_acc']:.3f} "
@@ -237,7 +248,7 @@ def train_bc(data, model=None, arch="cnn", epochs=20, batch_size=256, lr=3e-4, d
             score = acc["val_acc"]
         if score > best_score:
             best_score = score
-            best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+            best_state = {k: v.detach().clone() for k, v in candidate.state_dict().items()}
             history[-1]["best"] = True
     if best_state is not None:
         model.load_state_dict(best_state)

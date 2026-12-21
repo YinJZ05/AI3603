@@ -15,7 +15,7 @@ def compare():
     assert np.all(groups % 20 == 1)
     batch = to_tensors(obs, "cpu")
     report = {}
-    for name in ("bc", "v2", "v3", "selected", "dagger1", "dagger2"):
+    for name in ("bc", "v2", "v3", "selected", "r1", "r2", "revised", "dagger1", "dagger2"):
         path = Path("runs/b") / name / "skills.pt"
         if not path.exists():
             continue
