@@ -1,4 +1,5 @@
 """Stage B. Public observations only. One call returns one macro name."""
+import copy
 import hashlib
 import math
 from pathlib import Path
@@ -19,10 +20,22 @@ class SkillPolicy:
             raise ValueError("Incompatible stage B checkpoint")
         self.mock = cfg.get("mock", False)
         self.model.eval().requires_grad_(False)
+        self.shelter_aux = None
+        if "shelter_aux" in cfg:
+            self.shelter_aux = copy.deepcopy(self.model)
+            self.shelter_aux.load_state_dict(cfg["shelter_aux"])
         digest = hashlib.sha256(Path(path).read_bytes())
         for name in ("skill_policy", "hierarchy", "macros", "features", "stage_a", "models"):
             digest.update(Path(__file__).with_name(name + ".py").read_bytes().replace(b"\r\n", b"\n"))
         self.version = digest.hexdigest()
+
+    @torch.no_grad()
+    def logits(self, batch, goal):
+        scores, _ = self.model(batch)
+        if goal == "shelter" and self.shelter_aux is not None:
+            aux, _ = self.shelter_aux(batch)
+            scores = (scores + aux) / 2
+        return scores
 
     @torch.no_grad()
     def choose(self, observation, state, goal, tries=0):
@@ -32,7 +45,7 @@ class SkillPolicy:
             name = recipe_action(goal, state, tries)
             return name if action_mask(state)[MACRO_INDEX[name]] else None
         x = action_input(observation, state, goal)
-        logits, _ = self.model(to_tensors({k: v[None] for k, v in x.items()}, self.device))
+        logits = self.logits(to_tensors({k: v[None] for k, v in x.items()}, self.device), goal)
         return MACROS[int(logits.argmax(-1).item())]
 
 

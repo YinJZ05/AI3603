@@ -2,7 +2,28 @@
 
 本目录按 YinJZ05/AI3603 的 main 分支组织。完整目录可直接运行。StageB.zip 是增量包，须合入原仓库。已有修改时先对比 mc_rl/imitation.py 的 bc_step 和 mc_rl/task_env.py 的 step_observer 两处，再合并。其余 B 文件均为新增。未修改 survive_day 或 mc_rl/tasks.py。
 
-## 已有结果
+## 当前推荐权重
+
+通过 SkillPolicy 加载 runs/b/selected/skills.pt。采木使用 v2，庇护对 v2 和 v3 的 logits 取平均。两者均以相同的 6631 条训练数据学习。v2 用总体与稀有类准确率之和选轮次，v3 加入随机平移、亮度变化，按总体准确率选轮次。二者共享结构，参数独立。只用 load_checkpoint 返回的主网络会漏掉庇护辅助网络。
+
+| 验证动作匹配 | 初版 | v2 | v3 | 当前组合 |
+|---|---:|---:|---:|---:|
+| 采木 | 53/128 | 62/128 | 54/128 | 62/128 |
+| 庇护 | 132/246 | 152/246 | 163/246 | 177/246 |
+| 合计 | 49.47% | 57.22% | 58.02% | 63.90% |
+
+验证集参与了模型和组合选择。地图 1121 占 183/374，转向四类只答对 16/77。另试过组归一化，验证准确率 53.48%，未纳入组合。尚未在独立测试集或真实游戏中确认改进。按地图和动作的计数见 runs/b/comparison.json，每对数字为答对数和样本数。
+
+复现实验可在干净副本中执行以下命令。前两条会覆盖对应目录的已有训练结果。只复核交付权重请直接运行最后一行。
+
+```bash
+python -m scripts.train_skills --out runs/b/v2 --epochs 24 --arch skill_v2 --lr .001 --balance .15
+python -m scripts.train_skills --out runs/b/v3 --epochs 18 --arch skill_v2 --lr .0007 --balance .1 --augment
+python -m scripts.freeze_skills
+python -m scripts.compare_skills
+```
+
+## 初版结果
 
 本次只训练了纯 BC，使用 A 的 route4_extended 两份 actions 分集，未重复拼接 raw 和 paired_v2。CPU、PyTorch 2.9.1、随机种子 0、Adam、学习率 0.0003、批量 128、类别权重与频率平方根成反比、梯度范数上限 1。输入为 64×64 RGB、67 维目标条件向量和 33 维合法动作掩码。训练 6631 条，按地图留出 374 条。20 轮中按仓库的总体与稀有动作准确率之和选第 10 轮。
 
@@ -32,15 +53,15 @@ python -m scripts.train_skills --epochs 20 --out runs/b/retrain
 source scripts/game_env.sh
 xvfb-run -a python -m scripts.skill_dagger --round 1
 xvfb-run -a python -m scripts.skill_dagger --round 2
-for model in bc dagger1 dagger2; do
+for model in selected dagger1 dagger2; do
   xvfb-run -a python -m scripts.collect_attempts --dev --seed 2000 --episodes 6 --weights runs/b/$model/skills.pt
 done
 ```
 
-两轮按 0.5、0.25 概率执行专家动作，所有访问状态由 ExpertV2 标注。每轮最多 10 局或 5000 步，按技能时限提前结束。已有 labels.npz 时复用再训练，异常退出后先检查已保存的部分数据。开发集用相同地图，关闭随机探索，比较采木和及时封顶的分子与分母。开发运行只覆盖技能尝试，封顶或出现紧急危险即停。选定版本后再执行下列命令。示例用 bc，替换为实际选定目录。
+DAgger 单网络从 v2 热启动。两轮按 0.5、0.25 概率执行专家动作，所有访问状态由 ExpertV2 标注。每轮最多 10 局或 5000 步，按技能时限提前结束。已有 labels.npz 时复用再训练，异常退出后先检查已保存的部分数据。开发集用相同地图，关闭随机探索，比较采木和及时封顶的分子与分母。开发运行只覆盖技能尝试，封顶或出现紧急危险即停。选定版本后再执行下列命令。示例用 selected，替换为实际选定目录。
 
 ```bash
-xvfb-run -a python -m scripts.collect_attempts --weights runs/b/bc/skills.pt --seed 1100 --episodes 60
+xvfb-run -a python -m scripts.collect_attempts --weights runs/b/selected/skills.pt --seed 1100 --episodes 60
 ```
 
 ## 交给 C
@@ -53,7 +74,7 @@ success 与 risk 为二元标签。仅在成功时使用 elapsed/H 做耗时监�
 
 ```python
 from mc_rl.skill_policy import SkillPolicy, Shaft, achieved
-policy = SkillPolicy("runs/b/bc/skills.pt")
+policy = SkillPolicy("runs/b/selected/skills.pt")
 shaft = Shaft()  # 每局新建，技能切换时保留
 # 在宏动作边界调用，state 来自 snapshot(observation, memory)
 macro = policy.choose(observation, state, goal, tries)

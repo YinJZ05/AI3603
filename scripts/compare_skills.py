@@ -15,13 +15,17 @@ def compare():
     assert np.all(groups % 20 == 1)
     batch = to_tensors(obs, "cpu")
     report = {}
-    for name in ("bc", "v2", "v3", "dagger1", "dagger2"):
+    for name in ("bc", "v2", "v3", "selected", "dagger1", "dagger2"):
         path = Path("runs/b") / name / "skills.pt"
         if not path.exists():
             continue
         policy = SkillPolicy(path)
-        logits, _ = policy.model(batch)
-        pred = logits.argmax(1).numpy()
+        pred = np.full_like(labels, -1)
+        for goal, name_id in [("wood", 0), ("shelter", 3)]:
+            idx = np.flatnonzero(goals == name_id)
+            scores = policy.logits({k: v[idx] for k, v in batch.items()}, goal)
+            pred[idx] = scores.argmax(1).numpy()
+        assert (pred >= 0).all()
         assert obs["mask"][np.arange(len(labels)), pred].all()
         correct = pred == labels
 

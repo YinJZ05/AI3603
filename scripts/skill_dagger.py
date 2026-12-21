@@ -22,7 +22,7 @@ def run(args):
     k = args.round
     out = root / ("dagger%d" % k)
     files = [root / ("dagger%d" % j) / "labels.npz" for j in range(1, k+1)]
-    initial = Path("runs/b/bc/skills.pt") if k == 1 else files[0].parent/"skills.pt"
+    initial = Path("runs/b/v2/skills.pt") if k == 1 else files[0].parent/"skills.pt"
     policy = SkillPolicy(initial)
     beta = .5 ** k
     budget = Budget(root/"budget.sqlite", "dagger")

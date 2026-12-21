@@ -155,7 +155,7 @@ def collect(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--weights", default="runs/b/bc/skills.pt")
+    p.add_argument("--weights", default="runs/b/selected/skills.pt")
     p.add_argument("--mock", action="store_true")
     p.add_argument("--dev", action="store_true")
     p.add_argument("--seed", type=int, default=1100)
