@@ -119,6 +119,8 @@ class TaskEnv:
             raw, _r, done, info = self.base.step(merge_action(self.no_op, override))
             executed += 1
             after_step = snapshot(raw, self.mem)
+            if getattr(self, 'step_observer', None) is not None:
+                self.step_observer(after_step, info)
             item = override.get("place")
             if item and after_step.get(item, 0) < before_step.get(item, 0):
                 placed.add(item)

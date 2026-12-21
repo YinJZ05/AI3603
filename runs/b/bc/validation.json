@@ -1,0 +1,38 @@
+{
+  "wood": {
+    "n": 128,
+    "val_acc": 0.4140625,
+    "val_rare_acc": 0.2857142857142857,
+    "per_class": {
+      "forward": 0.6428571428571429,
+      "forward_jump": 0.3157894736842105,
+      "turn_left": 0.42857142857142855,
+      "turn_right": 0.2,
+      "turn_left_big": 0.2,
+      "turn_right_big": 0.3333333333333333,
+      "look_up": 0.4666666666666667,
+      "look_down": 0.09090909090909091,
+      "look_level": 0.5,
+      "chop": 0.5263157894736842
+    }
+  },
+  "shelter": {
+    "n": 246,
+    "val_acc": 0.5365853658536586,
+    "val_rare_acc": 0.0,
+    "per_class": {
+      "forward": 0.09836065573770492,
+      "forward_jump": 0.8953488372093024,
+      "turn_left": 0.0,
+      "turn_right": 0.0,
+      "turn_left_big": 0.0,
+      "turn_right_big": 0.8461538461538461,
+      "look_up": 0.0,
+      "look_level": 0.0,
+      "chop": 0.0,
+      "sneak": 0.0,
+      "dig_down": 0.78125,
+      "seal_above": 1.0
+    }
+  }
+}

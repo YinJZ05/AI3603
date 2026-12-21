@@ -1,0 +1,63 @@
+# AI3603 阶段 B 使用说明
+
+本目录按 YinJZ05/AI3603 的 main 分支组织。完整目录可直接运行。StageB.zip 是增量包，须合入原仓库。已有修改时先对比 mc_rl/imitation.py 的 bc_step 和 mc_rl/task_env.py 的 step_observer 两处，再合并。其余 B 文件均为新增。未修改 survive_day 或 mc_rl/tasks.py。
+
+## 已有结果
+
+本次只训练了纯 BC，使用 A 的 route4_extended 两份 actions 分集，未重复拼接 raw 和 paired_v2。CPU、PyTorch 2.9.1、随机种子 0、Adam、学习率 0.0003、批量 128、类别权重与频率平方根成反比、梯度范数上限 1。输入为 64×64 RGB、67 维目标条件向量和 33 维合法动作掩码。训练 6631 条，按地图留出 374 条。20 轮中按仓库的总体与稀有动作准确率之和选第 10 轮。
+
+| 验证动作 | 匹配数 | 匹配率 |
+|---|---:|---:|
+| 采木 | 53 / 128 | 41.41% |
+| 庇护 | 132 / 246 | 53.66% |
+| 合计 | 185 / 374 | 49.47% |
+
+这些是用于选模的验证集指标。稀有动作准确率仅 20%，尚无真实学生尝试结果，不能推断生存率或技能成功率。runs/b/bc 内 skills.pt 为可加载快照，config.json 记录动作顺序等参数，history.json 和 curve.png 为训练记录，validation.json 为分技能指标。模拟结果未混入。
+
+## 本地检查与复训
+
+在根目录执行，需 NumPy 和 PyTorch。复训示例输出到独立目录，保留交付快照。
+
+```bash
+python -m scripts.test_skills
+python -m scripts.collect_attempts --mock --steps 350
+python -m scripts.train_skills --epochs 20 --out runs/b/retrain
+```
+
+## 真实环境交互
+
+按 docs/环境配置.md 准备课程专用 MineRL wheel、Linux x86_64、Python 3.8、Java 8。先核对全组已有交互。本目录从空账本开始，所有进程必须共用同一本地 runs/b/budget.sqlite，不要在多台机器各开一份。总账依次记录阶段、宏决策数、局数、游戏刻和高层启动数。训练阶段固定分配 10000/20、60000/60、30000/20，派发前预扣，崩溃不退回预扣额度。模拟环境只写 runs/b_mock。
+
+```bash
+source scripts/game_env.sh
+xvfb-run -a python -m scripts.skill_dagger --round 1
+xvfb-run -a python -m scripts.skill_dagger --round 2
+for model in bc dagger1 dagger2; do
+  xvfb-run -a python -m scripts.collect_attempts --dev --seed 2000 --episodes 6 --weights runs/b/$model/skills.pt
+done
+```
+
+两轮按 0.5、0.25 概率执行专家动作，所有访问状态由 ExpertV2 标注。每轮最多 10 局或 5000 步，按技能时限提前结束。已有 labels.npz 时复用再训练，异常退出后先检查已保存的部分数据。开发集用相同地图，关闭随机探索，比较采木和及时封顶的分子与分母。开发运行只覆盖技能尝试，封顶或出现紧急危险即停。选定版本后再执行下列命令。示例用 bc，替换为实际选定目录。
+
+```bash
+xvfb-run -a python -m scripts.collect_attempts --weights runs/b/bc/skills.pt --seed 1100 --episodes 60
+```
+
+## 交给 C
+
+读取 runs/b/attempts/<run_id>/attempts.jsonl。仅用 source=student 且 valid=true 的同一 controller_version，按 split 分开。每行 features 为 A 的 planner_input 产生的 81 维启动特征，另配实际 goal 和 H。expert_goal 是公开状态规则的偏好，selection_probability 是实际选择概率。可行集合内以 80% 选首选，20% 均匀选其他项，只有一项时概率为 1。生命不超过 8 或饥饿不超过 5 时只考虑庇护，生命不超过 4 或氧气低于 30 时停止采集。
+
+success 与 risk 为二元标签。仅在成功时使用 elapsed/H 做耗时监督。风险包含死亡、相对启动生命下降至少 4、氧气低于 30 或生命不超过 4。每次底层 step 回传时检查，重复的 8 刻内部不可见。宏动作完整执行后检查时限，实际 elapsed 可能超过 H，超时完成不计成功。cut_short、crash、残留 pending.json 均不可用于训练。正式采集使用单环境，按局显式重置。若同时运行多个进程，使用不同种子段。不要把开发集、模拟数据、DAgger 标签合入尝试表。
+
+## 交给 D
+
+```python
+from mc_rl.skill_policy import SkillPolicy, Shaft, achieved
+policy = SkillPolicy("runs/b/bc/skills.pt")
+shaft = Shaft()  # 每局新建，技能切换时保留
+# 在宏动作边界调用，state 来自 snapshot(observation, memory)
+macro = policy.choose(observation, state, goal, tries)
+```
+
+goal 取 wood、table、pickaxe、shelter。tries 从 0 开始，每执行一个宏加 1，换技能清零。返回宏名称，None 表示当前配方动作非法，交回调度。用 MacroAgent 展开动作，D 负责逐刻中断和跨局清空。每个实际执行的宏结束后调用 shaft.update(prev, macro, state) 得到 sealed。用 achieved(goal, start, state, sealed, table_placed) 核对达成，table_placed 仅在本次 place_table 确认工作台消耗后为真。另检查存活和 H。采木以本次新增一根原木为准。冻结时保留同一代码和权重，使用 policy.version 核对 C 的数据版本。
+
