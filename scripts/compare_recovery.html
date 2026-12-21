@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minecraft · 两轮真实回放对照</title>
+<style>
+*{box-sizing:border-box}body{margin:3vh auto;background:#0b1418;color:#e9f2f2;width:min(1160px,95%);font:15px/1.6 system-ui;font-variant-numeric:tabular-nums}small,p,footer{color:#a4b9bd}h1{font-size:26px;margin:4px 0}header,nav,.line{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header{justify-content:space-between}button,select{font:inherit;color:inherit;background:#1b3037;border:1px solid #36515a;border-radius:8px;cursor:pointer;padding:6px 13px}button:hover{border-color:#7ee4bd}#play,.on{background:#8fe1bd;color:#13232b}main{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:15px 0}section{background:#132329;border:1px solid #284049;padding:15px;border-radius:12px;min-width:0}strong{font-size:18px}img{width:100%;image-rendering:pixelated;display:block;border-radius:6px;margin:10px 0}b{color:#98e7c4}input{width:100%;accent-color:#8fe1bd;margin:13px 0}article{margin-top:10px;border-top:1px solid #36515a;padding-top:8px}.line{justify-content:space-between}#progress{margin-left:auto}footer{margin-top:14px}nav{margin-top:10px}@media(max-width:720px){main{gap:4px}section{padding:5px;font-size:12px}strong{font-size:14px}button{padding:5px 8px}h1{font-size:20px}.line{gap:0}small{overflow-wrap:anywhere}}
+</style>
+<header><div><small>AI3603　 /　B 组技能执行器　 /　MineRL 0.4.4</small><h1>同一地图，三次真实游戏</h1></div><div><button id="a">地图 2000</button> <button id="b">地图 2001</button></div></header>
+<main id="cards"></main>
+<nav><button id="play">播放</button><button id="prev">−8 刻</button><button id="next">+8 刻</button><button id="home">回到开局</button>
+<select id="speed"><option value="1">1×</option><option selected value="4">4×</option><option value="12">12×</option><option value="32">32×</option></select><strong id="progress"></strong></nav>
+<input type="range" id="seek" min="0" value="0" step="8">
+<div id="jumps" class="line"></div>
+<footer>三段录像按游戏刻对齐。画面为每次宏动作结束时的 64 × 64 原始观测，动作之间保留上一帧。封顶或采集结束后画面停留。原木按实际入包累计，超时入包计入原木数，按时成功率只统计完整尝试。连续转向包含左右转和大小转，连续跳跃统计跳跃前进指令。下方汇总显示整段结果。起点列出 X、Y、Z 坐标，同地图出生位置可能不同。</footer>
+<script>
+const runs=/*DATA*/, $=id=>document.getElementById(id), titles=['改进前','第一轮 · 脱困','第二轮 · 树干对准'];
+let ds,clock=0,limit,timer;
+const actions={reset:'出生',turn_left:'左转',turn_right:'右转',turn_left_big:'大幅左转',turn_right_big:'大幅右转',look_level:'平视',look_up:'抬头',look_down:'低头',forward:'前进',forward_jump:'跳跃前进',back:'后退',chop:'挥击采集',dig_down:'下挖',seal_above:'封顶',craft_table:'合成工作台',place_table:'放工作台',craft_planks:'合成木板',craft_stick:'合成木棍',craft_pickaxe:'合成木镐'};
+function pause(){clearInterval(timer);timer=null;$('play').textContent='播放'}
+function draw(t){clock=Math.max(0,Math.min(limit,t));$('seek').value=clock;$('progress').textContent=Math.floor(clock)+' / '+limit+' 刻';
+ds.forEach(({frames:f,m},j)=>{let lo=0,hi=f.length;while(lo+1<hi){let mid=(lo+hi)>>1;if(f[mid][0]<=clock)lo=mid;else hi=mid}
+let [tick,a,n,h,x,z,url]=f[lo],im=$('im'+j);if(im.dataset.i!=lo){im.src='data:image/png;base64,'+url;im.dataset.i=lo}
+$('state'+j).textContent=clock>=m.ticks?'已结束 · '+tick+' 刻':(actions[a]||a)+' · '+tick+' 刻';$('info'+j).textContent='原木 '+n+'　生命 '+h+'　位置 '+x+' / '+z});
+if(clock>=limit)pause()}
+function load(seed){pause();$('a').className=seed===2000?'on':'';$('b').className=seed===2001?'on':'';ds=runs[seed];limit=Math.max(...ds.map(d=>d.m.ticks));$('seek').max=limit;
+$('cards').innerHTML=ds.map(({m},i)=>'<section><strong>'+titles[i]+'</strong><img id="im'+i+'"><b id="state'+i+'"></b><br><small id="info'+i+'"></small><article>采木按时成功　<b>'+m.wood_ok+' / '+m.wood_n+'</b>　原木 '+m.logs+'<br>连续转向最长 '+m.turn+' 次 · 连跳 '+m.jump+' 次<br>木镐 '+(m.milestones.pickaxe||'—')+' · 封顶 '+(m.milestones.shelter||'—')+' 刻<br><small>起点 '+m.start.join(' / ')+'</small></article></section>').join('');
+$('jumps').replaceChildren();ds.forEach(({m},i)=>{for(let [label,t] of [['首根原木',m.first],['封顶',m.milestones.shelter]])if(t){let b=document.createElement('button');b.textContent=titles[i].split(' ·')[0]+' '+label+' '+t;b.onclick=()=>{pause();draw(t)};$('jumps').append(b)}});draw(0)}
+$('a').onclick=()=>load(2000);$('b').onclick=()=>load(2001);$('seek').oninput=e=>{pause();draw(+e.target.value)};
+$('play').onclick=()=>{if(timer)return pause();if(clock>=limit)draw(0);$('play').textContent='暂停';timer=setInterval(()=>draw(clock+2*Number($('speed').value)),100)};
+$('home').onclick=()=>{pause();draw(0)};$('prev').onclick=()=>{pause();draw(clock-8)};$('next').onclick=()=>{pause();draw(clock+8)};load(2000);
+</script></html>

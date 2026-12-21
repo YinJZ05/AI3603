@@ -1,5 +1,6 @@
 import unittest
-from mc_rl.recovery import Recovery
+import numpy as np
+from mc_rl.recovery import Recovery, trunk_action
 
 
 class RecoveryTest(unittest.TestCase):
@@ -28,6 +29,15 @@ class RecoveryTest(unittest.TestCase):
         for i in range(10):
             self.s["x"] = i
             self.assertEqual(self.r.choose(self.s, "wood", "forward"), "forward")
+
+    def test_target(self):
+        pov = np.zeros((64, 64, 3), dtype=np.uint8)
+        self.assertIsNone(trunk_action(pov, 0))
+        pov[12:44, 12:18] = (42, 27, 11)
+        self.assertEqual(trunk_action(pov, 0), "turn_left")
+        self.assertEqual(trunk_action(pov[:, ::-1], 0), "turn_right")
+        pov[15:44, 28:37] = (42, 27, 11)
+        self.assertEqual(trunk_action(pov, 0), "chop")
 
     def test_swim(self):
         self.s["air"] = 100

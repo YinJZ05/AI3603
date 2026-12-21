@@ -1,0 +1,128 @@
+{
+  "2000": [
+    {
+      "start": [
+        144.5,
+        69.0,
+        237.5
+      ],
+      "decisions": 1459,
+      "ticks": 12488,
+      "wood_ok": 0,
+      "wood_n": 8,
+      "logs": 0,
+      "first": null,
+      "right": 311,
+      "turn": 1429,
+      "jump": 5,
+      "milestones": {
+        "shelter": 12488
+      },
+      "stop": "success"
+    },
+    {
+      "start": [
+        144.5,
+        69.0,
+        237.5
+      ],
+      "decisions": 56,
+      "ticks": 968,
+      "wood_ok": 3,
+      "wood_n": 3,
+      "logs": 3,
+      "first": 192,
+      "right": 1,
+      "turn": 2,
+      "jump": 5,
+      "milestones": {
+        "table": 712,
+        "pickaxe": 752,
+        "shelter": 968
+      },
+      "stop": "success"
+    },
+    {
+      "start": [
+        145.5,
+        69.0,
+        235.5
+      ],
+      "decisions": 154,
+      "ticks": 2208,
+      "wood_ok": 3,
+      "wood_n": 3,
+      "logs": 3,
+      "first": 896,
+      "right": 4,
+      "turn": 5,
+      "jump": 1,
+      "milestones": {
+        "table": 1992,
+        "pickaxe": 2032,
+        "shelter": 2208
+      },
+      "stop": "success"
+    }
+  ],
+  "2001": [
+    {
+      "start": [
+        11.5,
+        66.0,
+        242.5
+      ],
+      "decisions": 250,
+      "ticks": 3480,
+      "wood_ok": 0,
+      "wood_n": 2,
+      "logs": 0,
+      "first": null,
+      "right": 3,
+      "turn": 3,
+      "jump": 81,
+      "milestones": {},
+      "stop": "cut_short"
+    },
+    {
+      "start": [
+        14.5,
+        70.0,
+        244.5
+      ],
+      "decisions": 250,
+      "ticks": 2920,
+      "wood_ok": 1,
+      "wood_n": 3,
+      "logs": 2,
+      "first": 1216,
+      "right": 2,
+      "turn": 2,
+      "jump": 2,
+      "milestones": {},
+      "stop": "cut_short"
+    },
+    {
+      "start": [
+        12.5,
+        69.0,
+        244.5
+      ],
+      "decisions": 232,
+      "ticks": 3040,
+      "wood_ok": 3,
+      "wood_n": 4,
+      "logs": 3,
+      "first": 1832,
+      "right": 2,
+      "turn": 5,
+      "jump": 5,
+      "milestones": {
+        "table": 2272,
+        "pickaxe": 2312,
+        "shelter": 3040
+      },
+      "stop": "success"
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "seed": 2001,
+  "frames": 233,
+  "ticks": 3040.0,
+  "max_logs": 3.0,
+  "life": 20.0,
+  "actions": {
+    "forward_jump": 63,
+    "forward": 62,
+    "chop": 25,
+    "turn_left": 15,
+    "turn_right_big": 13,
+    "turn_right": 11,
+    "turn_left_big": 10,
+    "look_up": 9,
+    "back": 5,
+    "look_down": 4,
+    "look_level": 3,
+    "craft_planks": 3,
+    "seal_above": 3,
+    "dig_down": 2,
+    "craft_table": 1,
+    "place_table": 1,
+    "craft_stick": 1,
+    "craft_pickaxe": 1
+  },
+  "longest": {
+    "macro": "forward",
+    "count": 6,
+    "start": 1528.0,
+    "end": 1576.0,
+    "start_index": 111
+  },
+  "results": [
+    {
+      "goal": "wood",
+      "start_tick": 0,
+      "end_tick": 1216,
+      "end_reason": "timeout",
+      "decisions": 87,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "wood",
+      "start_tick": 1216,
+      "end_tick": 1832,
+      "end_reason": "success",
+      "decisions": 52,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "wood",
+      "start_tick": 1832,
+      "end_tick": 2080,
+      "end_reason": "success",
+      "decisions": 21,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "wood",
+      "start_tick": 2080,
+      "end_tick": 2232,
+      "end_reason": "success",
+      "decisions": 4,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "table",
+      "start_tick": 2232,
+      "end_tick": 2272,
+      "end_reason": "success",
+      "decisions": 4,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "pickaxe",
+      "start_tick": 2272,
+      "end_tick": 2312,
+      "end_reason": "success",
+      "decisions": 4,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "shelter",
+      "start_tick": 2312,
+      "end_tick": 3040,
+      "end_reason": "success",
+      "decisions": 60,
+      "shaft_depth": 2.535840625044557,
+      "sealed": true,
+      "min_air": 256.0
+    }
+  ]
+}

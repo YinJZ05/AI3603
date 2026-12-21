@@ -57,7 +57,7 @@ class SkillPolicy:
         if tries == 0:
             self.recovery = Recovery()
         proposed = MACROS[int(logits.argmax(-1).item())]
-        return self.recovery.choose(state, goal, proposed)
+        return self.recovery.choose(state, goal, proposed, x["pov"])
 
 
 class Shaft:
