@@ -20,6 +20,10 @@ class SkillPolicy:
             raise ValueError("Incompatible stage B checkpoint")
         self.mock = cfg.get("mock", False)
         self.model.eval().requires_grad_(False)
+        self.wood_model = None
+        if "wood_weights" in cfg:
+            self.wood_model = copy.deepcopy(self.model)
+            self.wood_model.load_state_dict(cfg["wood_weights"])
         self.shelter_aux = None
         if "shelter_aux" in cfg:
             self.shelter_aux = copy.deepcopy(self.model)
@@ -31,6 +35,8 @@ class SkillPolicy:
 
     @torch.no_grad()
     def logits(self, batch, goal):
+        if goal == "wood" and self.wood_model is not None:
+            return self.wood_model(batch)[0]
         scores, _ = self.model(batch)
         if goal == "shelter" and self.shelter_aux is not None:
             aux, _ = self.shelter_aux(batch)

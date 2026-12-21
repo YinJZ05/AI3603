@@ -107,7 +107,7 @@ def collect(args):
     if policy.mock and not args.mock:
         raise ValueError("Mock weights are excluded from real collection")
     budget = Budget(root/"budget.sqlite", stage)
-    env = TaskEnv(make_base_factory("mock" if args.mock else "minerl", privileged=False))
+    env = TaskEnv(make_base_factory("mock" if args.mock else "minerl", privileged=False), record=args.replay)
     out.mkdir(parents=True)
     print(out)
     remaining = args.steps
@@ -148,6 +148,13 @@ def collect(args):
                         break
                     previous, result = goal, row["end_reason"]
                     i += 1
+                if args.replay:
+                    from mc_rl.render import save_replay, render_replay
+                    tag = ("mock" if args.mock else "student") + "_" + str(seed)
+                    replay = dict(frames=env.frames, trace=env.trace, seed=seed,
+                                  episode=env.episode_summary(env.state["alive"] < .5))
+                    path = save_replay(str(out), tag, replay)
+                    render_replay(path, str(out/(tag + ".html")))
     finally:
         env.close()
         print("stage, steps, episodes, ticks, choices", budget.totals())
@@ -155,8 +162,9 @@ def collect(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--weights", default="runs/b/selected/skills.pt")
+    p.add_argument("--weights", default="runs/b/revised/skills.pt")
     p.add_argument("--mock", action="store_true")
+    p.add_argument("--replay", action="store_true")
     p.add_argument("--dev", action="store_true")
     p.add_argument("--seed", type=int, default=1100)
     p.add_argument("--episodes", type=int, default=1)

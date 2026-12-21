@@ -13,7 +13,7 @@ class Checks(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         torch.set_num_threads(1)
-        cls.policy = SkillPolicy("runs/b/selected/skills.pt")
+        cls.policy = SkillPolicy("runs/b/revised/skills.pt")
 
     def setUp(self):
         self.env = TaskEnv(make_base_factory("mock", privileged=False))

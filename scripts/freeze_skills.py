@@ -14,4 +14,13 @@ if __name__ == "__main__":
     (root/"selected").mkdir(exist_ok=True)
     config.update(shelter_aux=aux.state_dict(), shelter_config=other,
                   routing="wood=v2; shelter=mean_logits(v2,v3)")
-    save_checkpoint(str(root/"selected/skills.pt"), base, config)
+    if not (root/"selected/skills.pt").exists():
+        save_checkpoint(str(root/"selected/skills.pt"), base, config)
+
+    wood, wood_config = load_checkpoint(root/"r2/skills.pt")
+    if wood.config() != base.config() or wood_config["mock"] or wood_config["macros"] != config["macros"]:
+        raise ValueError("Incompatible wood model")
+    config.update(wood_weights=wood.state_dict(), wood_config=wood_config,
+                  routing="wood=r2; shelter=mean_logits(v2,v3)")
+    (root/"revised").mkdir(exist_ok=True)
+    save_checkpoint(str(root/"revised/skills.pt"), base, config)
