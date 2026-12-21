@@ -1,6 +1,7 @@
 import unittest
+from pathlib import Path
 import numpy as np
-from mc_rl.recovery import Recovery, Safety, trunk_action
+from mc_rl.recovery import Recovery, Safety, SpatialMemory, ShaftProgress, trunk_action
 
 
 class RecoveryTest(unittest.TestCase):
@@ -52,6 +53,50 @@ class RecoveryTest(unittest.TestCase):
         pov = np.zeros((64,64,3), np.uint8)
         pov[30:50,28:36] = (10,100,10)
         self.assertTrue(Safety.ahead(pov))
+
+    def test_archived_cactus_approach(self):
+        # Counterfactual check on the old trajectory only, not an online result.
+        path = Path("results/stage_b/dev8/student_2009.npz")
+        with np.load(path, allow_pickle=False) as z:
+            frames = z["frames"]
+        guard = Safety()
+        self.s["life"] = 20
+        self.assertIsNone(guard.choose(self.s, frames[66], "wood"))
+        self.assertEqual(guard.choose(self.s, frames[67], "wood"), "back")
+        self.assertEqual(guard.reason, "visual")
+
+    def test_avoid_previous_path(self):
+        m = SpatialMemory()
+        for z in range(0, 25):
+            m.visits[m.cell(0, z)] = 4
+        self.assertNotEqual(m.heading(0,0,0),0)
+
+    def test_local_loop(self):
+        memory = SpatialMemory()
+        for i in range(27):
+            self.s.update(x=i%4, yaw=0, ticks=i*8)
+            action = memory.choose(self.s, "wood", None)
+        self.assertIsNotNone(action)
+        self.s["log"] = 1
+        self.assertIsNone(memory.choose(self.s, "wood", None))
+        self.assertIsNone(memory.destination)
+
+    def test_moving_exploration(self):
+        memory = SpatialMemory()
+        for i in range(90):
+            self.s.update(x=i, yaw=0, ticks=i*8)
+            self.assertIsNone(memory.choose(self.s, "wood", None))
+
+    def test_anchor(self):
+        shaft = ShaftProgress()
+        self.s.update(y=70, yaw=0, wooden_pickaxe=0, dirt=2, cobblestone=0)
+        for i in range(24):
+            action = shaft.choose(self.s, "forward")
+        self.assertEqual(action, "dig_down")
+        self.s.update(y=68)
+        self.assertEqual(shaft.choose(self.s, "forward"), "seal_above")
+        self.s.update(x=3)
+        self.assertNotEqual(shaft.choose(self.s, "seal_above"), "seal_above")
 
     def test_swim(self):
         self.s["air"] = 100

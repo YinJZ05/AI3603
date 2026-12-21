@@ -8,7 +8,7 @@ from mc_rl.hierarchy import GOALS, HORIZON, recipe_action, SEAL_DEADLINE
 from mc_rl.macros import MACROS, MACRO_INDEX, action_mask
 from mc_rl.models import load_checkpoint, to_tensors
 from mc_rl.stage_a import action_input
-from mc_rl.recovery import Recovery, Safety
+from mc_rl.recovery import Recovery, Safety, SpatialMemory, ShaftProgress
 
 
 
@@ -38,6 +38,8 @@ class SkillPolicy:
     def reset_episode(self):
         self.recovery = Recovery()
         self.safety = Safety()
+        self.spatial = SpatialMemory()
+        self.shaft_progress = ShaftProgress()
         self.override = None
 
     @torch.no_grad()
@@ -52,6 +54,11 @@ class SkillPolicy:
 
     @torch.no_grad()
     def choose(self, observation, state, goal, tries=0):
+        action = self._decide(observation, state, goal, tries)
+        self.safety.last = action
+        return action
+
+    def _decide(self, observation, state, goal, tries):
         if goal not in GOALS:
             raise ValueError(goal)
         if state.get("ticks") == 0:
@@ -60,6 +67,11 @@ class SkillPolicy:
             self.recovery = Recovery()
         emergency = self.safety.choose(state, observation.get("pov"), goal)
         self.override = self.safety.reason
+        escape = self.spatial.choose(state, goal, observation.get("pov"), bool(emergency))
+        if escape:
+            self.override = "escape"
+            self.recovery = Recovery()
+            return escape
         if emergency:
             self.recovery = Recovery()
             return emergency
@@ -69,7 +81,14 @@ class SkillPolicy:
         x = action_input(observation, state, goal)
         logits = self.logits(to_tensors({k: v[None] for k, v in x.items()}, self.device), goal)
         proposed = MACROS[int(logits.argmax(-1).item())]
-        return self.recovery.choose(state, goal, proposed, x["pov"])
+        action = self.recovery.choose(state, goal, proposed, x["pov"])
+        if goal == "shelter":
+            adjusted = self.shaft_progress.choose(state, action)
+            if adjusted != action:
+                self.override = "shaft"
+                self.recovery = Recovery()
+            return adjusted
+        return action
 
 
 class Shaft:

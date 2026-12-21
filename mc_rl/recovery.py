@@ -136,3 +136,129 @@ class Safety:
             return self.last
         self.last = None
         return None
+
+
+class SpatialMemory:
+    """Episode-local occupancy grid; forget stale micro-movements after a log gain."""
+    def __init__(self):
+        self.visits = {}
+        self.recent = deque(maxlen=36)
+        self.destination = None
+        self.old = None
+        self.last_move = None
+        self.blocked = 0
+        self.cooldown = 0
+        self.remaining = 0
+        self.last_logs = None
+        self.jumps = 0
+
+    @staticmethod
+    def cell(x, z):
+        return math.floor(x/4), math.floor(z/4)
+
+    def heading(self, x, z, yaw):
+        def cost(angle):
+            r = math.radians(angle)
+            return sum(self.visits.get(self.cell(x-d*math.sin(r), z+d*math.cos(r)), 0)
+                       for d in (4, 8, 12, 16, 20))
+        # 60 degree increments are exactly representable by the trained macro set.
+        return min([yaw+delta for delta in (0,60,-60,120,-120,180)], key=cost)
+
+    def choose(self, s, goal, pov, interrupted=False):
+        if interrupted or goal != "wood" or s["air"] < 270:
+            self.destination = self.old = None
+            self.recent.clear()
+            return None
+        x, z = s["x"], s["z"]
+        key = self.cell(x, z)
+        self.visits[key] = self.visits.get(key, 0)+1
+        if s["log"] != self.last_logs:
+            self.last_logs = s["log"]
+            self.destination = self.old = None
+            self.recent.clear()
+            self.cooldown = 0
+        self.recent.append((x,z,s["ticks"]))
+        self.cooldown = max(0,self.cooldown-1)
+        hint = trunk_action(pov, s["pitch"]) if pov is not None else None
+        if self.destination is None:
+            if self.cooldown or len(self.recent)<24 or hint=="chop":
+                return None
+            # Require both local confinement and repeated visits; turns count as time.
+            near = sum(math.hypot(x-a,z-b) < 7 for a,b,_ in self.recent)
+            if near < 22 or s["ticks"]-self.recent[0][2]<200:
+                return None
+            yaw = self.heading(x,z,s["yaw"])
+            self.destination = (x,z,yaw)
+            self.remaining = 22
+            self.blocked = self.jumps = 0
+        a,b,yaw = self.destination
+        if self.remaining<=0 or math.hypot(x-a,z-b)>=16 or hint=="chop":
+            self.destination = self.old = None
+            self.recent.clear()
+            self.cooldown = 10
+            return None
+        self.remaining -= 1
+        if self.old is not None and self.last_move in ("forward","forward_jump"):
+            moved = math.hypot(x-self.old[0],z-self.old[1])
+            self.blocked = self.blocked+1 if moved<.3 else 0
+        self.old = (x,z)
+        delta = (yaw-s["yaw"]+180)%360-180
+        if abs(delta)>30:
+            action = "turn_right_big" if delta>0 else "turn_left_big"
+        elif abs(s["pitch"])>20:
+            action = "look_level"
+        elif self.blocked>=3:
+            self.destination = (a,b,yaw+120)
+            self.blocked = 0
+            action = "back"
+        elif self.blocked==2:
+            self.blocked = 3
+            action = "chop"
+        elif self.jumps>=4:
+            action = "forward"
+        else:
+            action = "forward_jump"
+        self.jumps = self.jumps+1 if action=="forward_jump" else 0
+        self.last_move = action
+        return action
+
+class ShaftProgress:
+    """Bound site search and reposition after repeated digs at the same elevation."""
+    def __init__(self):
+        self.anchor = None
+        self.search = self.attempts = 0
+        self.low = None
+        self.turns = 0
+
+    def choose(self, s, action):
+        if s["air"] < 270:
+            return action
+        x, y, z = s["x"], s["y"], s["z"]
+        if self.anchor is None:
+            self.search += 1
+            if self.search >= 24:
+                action = "dig_down"
+            if action == "dig_down":
+                self.anchor = (x,y,z)
+                self.low = y
+                self.attempts = 1
+            return action
+        ax, ay, az = self.anchor
+        dist = math.hypot(x-ax,z-az)
+        if dist <= 1.5 and y <= self.low-.6:
+            self.low = y
+            self.attempts = 0
+        if ay-self.low >= 2 and dist <= 1.5 and y <= ay-1 and (s["dirt"] or s["cobblestone"]):
+            return "seal_above"
+        if self.attempts >= 3 or dist > 1.5:
+            toward = math.degrees(math.atan2(x-ax,az-z))
+            delta = (toward-s["yaw"]+180)%360-180
+            if dist > .65 and abs(delta)>30 and self.turns<3:
+                self.turns += 1
+                return "turn_right_big" if delta>0 else "turn_left_big"
+            self.attempts = self.turns = 0
+            return "forward_jump" if dist>.65 else "forward"
+        self.attempts += 1
+        if self.attempts == 2 and s["wooden_pickaxe"] and s["hand"] != "wooden_pickaxe":
+            return "equip_pickaxe"
+        return "dig_down"
