@@ -8,7 +8,7 @@ from mc_rl.hierarchy import GOALS, HORIZON, recipe_action, SEAL_DEADLINE
 from mc_rl.macros import MACROS, MACRO_INDEX, action_mask
 from mc_rl.models import load_checkpoint, to_tensors
 from mc_rl.stage_a import action_input
-from mc_rl.recovery import Recovery, Safety, SpatialMemory, ShaftProgress
+from mc_rl.recovery import Recovery, Safety, SpatialMemory, ShaftProgress, Terrain
 
 
 
@@ -39,6 +39,7 @@ class SkillPolicy:
         self.recovery = Recovery()
         self.safety = Safety()
         self.spatial = SpatialMemory()
+        self.terrain = Terrain()
         self.shaft_progress = ShaftProgress()
         self.override = None
 
@@ -67,6 +68,14 @@ class SkillPolicy:
             self.recovery = Recovery()
         emergency = self.safety.choose(state, observation.get("pov"), goal)
         self.override = self.safety.reason
+        route = self.terrain.choose(state, goal, tries, observation.get("pov"),
+                                    self.shaft_progress.anchor is not None, emergency)
+        if route:
+            self.override = self.terrain.reason
+            self.recovery = Recovery()
+            self.spatial.recent.clear()
+            self.spatial.destination = None
+            return route
         escape = self.spatial.choose(state, goal, observation.get("pov"), bool(emergency))
         if escape:
             self.override = "escape"

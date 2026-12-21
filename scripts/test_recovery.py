@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 import numpy as np
-from mc_rl.recovery import Recovery, Safety, SpatialMemory, ShaftProgress, trunk_action
+from mc_rl.recovery import Recovery, Safety, SpatialMemory, ShaftProgress, Terrain, trunk_action
 
 
 class RecoveryTest(unittest.TestCase):
@@ -97,6 +97,35 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(shaft.choose(self.s, "forward"), "seal_above")
         self.s.update(x=3)
         self.assertNotEqual(shaft.choose(self.s, "seal_above"), "seal_above")
+
+    def test_climb_priority(self):
+        terrain = Terrain()
+        self.s.update(y=70, yaw=0, ticks=0)
+        terrain.choose(self.s,"wood",0,None,False,None)
+        self.s.update(y=65, z=4, ticks=16)
+        self.assertEqual(terrain.choose(self.s,"wood",2,None,False,None),"look_level")
+        self.assertEqual(terrain.reason,"climb")
+        self.assertIsNone(terrain.choose(self.s,"wood",3,None,False,"back"))
+        self.assertFalse(terrain.plan)
+
+    def test_retarget_only_after_failure(self):
+        for logs in (0,1):
+            t = Terrain()
+            self.s.update(y=70, yaw=0, ticks=0, log=0)
+            t.choose(self.s,"wood",0,None,False,None)
+            self.s.update(log=logs,ticks=1200)
+            action = t.choose(self.s,"wood",0,None,False,None)
+            self.assertEqual(action is None, bool(logs))
+
+    def test_prospect_before_anchor(self):
+        t = Terrain()
+        self.s.update(y=70, yaw=0, ticks=9600, dirt=0,cobblestone=0,wooden_pickaxe=0)
+        grass = np.full((64,64,3),[80,115,45],np.uint8)
+        self.assertEqual(t.choose(self.s,"shelter",0,grass,False,None),"look_down")
+        self.s["dirt"]=1
+        self.assertIsNone(t.choose(self.s,"shelter",1,grass,False,None))
+        self.s["dirt"]=0
+        self.assertIsNone(t.choose(self.s,"shelter",2,grass,True,None))
 
     def test_swim(self):
         self.s["air"] = 100

@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 import torch
-from mc_rl.skill_budget import Budget
+from mc_rl.skill_budget import Budget, LIMITS
 from mc_rl.skill_policy import Shaft, SkillPolicy
 from mc_rl.task_env import TaskEnv, make_base_factory
 from scripts.collect_attempts import attempt, select
@@ -27,9 +27,14 @@ class Checks(unittest.TestCase):
         self.b.db.close()
         self.tmp.cleanup()
 
+    def test_allocations(self):
+        self.assertEqual(tuple(map(sum,zip(*LIMITS.values()))), (100000,100))
+        self.assertEqual(LIMITS["dev"], (30000,24))
+
     def test_limit(self):
         with self.b.db:
-            self.b.db.execute("UPDATE usage SET steps=59999, episodes=59")
+            steps, episodes = LIMITS["attempts"]
+            self.b.db.execute("UPDATE usage SET steps=?, episodes=?", (steps-1,episodes-1))
         other = Budget(self.path, "attempts")
         self.assertTrue(self.b.reserve(True))
         self.assertFalse(other.reserve(True))

@@ -262,3 +262,61 @@ class ShaftProgress:
         if self.attempts == 2 and s["wooden_pickaxe"] and s["hand"] != "wooden_pickaxe":
             return "equip_pickaxe"
         return "dig_down"
+
+
+class Terrain:
+    """Remember high ground, break failed approaches and prospect before digging."""
+    def __init__(self):
+        self.path = deque(maxlen=32)
+        self.plan = deque()
+        self.until = 0
+        self.logs = None
+        self.reason = None
+        self.search = 0
+
+    @staticmethod
+    def grass(pov):
+        if pov is None:
+            return 0
+        r,g,b = pov[34:60,18:46].astype(float).transpose(2,0,1)
+        return ((g > r*1.02) & (g > b*1.35) & (g > 38)).mean()
+
+    def choose(self,s,goal,tries,pov,anchored,emergency):
+        if emergency or s["air"] < 270 or goal not in ("wood","shelter") or anchored:
+            self.plan.clear()
+            self.path.clear()
+            return None
+        x,y,z = s["x"],s["y"],s["z"]
+        tick = s["ticks"]
+        if goal=="wood" and s["log"] != self.logs:
+            self.logs = s["log"]
+            self.plan.clear()
+            self.path.clear()
+        if goal=="shelter" and (s["dirt"] or s["cobblestone"] or s["wooden_pickaxe"]):
+            self.plan.clear()
+            return None
+        self.path.append((y,x,z))
+        high,a,b = max(self.path)
+        if high-y >= 4 and tick>=self.until:
+            yaw = math.degrees(math.atan2(x-a,b-z))
+            turns = round(((yaw-s["yaw"]+180)%360-180)/60)
+            self.reason = "climb"
+            self.plan = deque(["look_level"]+["turn_right_big" if turns>0 else "turn_left_big"]*abs(turns)
+                              +["forward_jump"]*3+["chop","forward_jump"]*2+["forward"] )
+            self.until = tick+280
+            self.path.clear()
+        elif goal=="wood" and tries==0 and tick>0 and not self.plan and len(self.path)>1:
+            self.reason = "retarget"
+            self.plan.extend(["look_level","turn_right_big","turn_right_big"]+["forward_jump","forward"]*5)
+        if self.plan:
+            return self.plan.popleft()
+        if goal=="shelter" and self.search<100:
+            self.search += 1
+            self.reason = "prospect"
+            if abs(s["pitch"])>20:
+                return "look_level"
+            if self.grass(pov)>.19:
+                self.plan.extend(["look_down"]*3+["chop","forward","look_level"])
+                return "look_down"
+            return "turn_left_big" if self.search%13==0 else "forward_jump"
+        return None

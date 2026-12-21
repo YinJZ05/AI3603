@@ -52,23 +52,35 @@ def measure(folder, seed):
     m.update(version=rows[0]["controller_version"], life_min=min(r["life"] for r in tr),
              life_end=tr[-1]["life"], hits=hits, local_ticks=best[0], local_start=best[1],
              local_end=best[2], wood_ticks=end, events={})
+    if OUT.name == "terrain":
+        m["wood_min_y"] = round(min(r["y"] for r in tr if r["ticks"]<=end),1)
+        m["first_dirt"] = next((int(r["ticks"]) for r in tr if r["dirt"]),None)
+        m["first_dig"] = next((int(r["ticks"]) for r in tr if r["macro"]=="dig_down"),None)
+        m["dig_count"] = sum(r["macro"]=="dig_down" for r in tr)
     for r,f in zip(tr,run["frames"]):
         reason=r.get("override")
-        f.append(reason)
+        f.extend([reason, round(r["y"],1), int(r["dirt"])])
         if reason:
             m["events"].setdefault(reason,[]).append(int(r["ticks"]))
     return run
 
 
 if __name__ == "__main__":
+    terrain = "--terrain" in sys.argv
+    baseline = OUT/"round2" if terrain else ROOT/"dev8"
+    if terrain:
+        sys.argv.remove("--terrain")
+        OUT = ROOT/"terrain"
     if len(sys.argv) == 3:
         folder = OUT/sys.argv[2]
         import_round(Path(sys.argv[1]),folder)
         metrics = {seed:measure(folder,seed)["m"] for seed in SEEDS}
         (folder/"metrics.json").write_text(json.dumps(metrics,indent=2))
     else:
-        data = {seed:[measure(folder,seed) for folder in (ROOT/"dev8",OUT/"round1",OUT/"round2")]
+        data = {seed:[measure(folder,seed) for folder in (baseline,OUT/"round1",OUT/"round2")]
                 for seed in SEEDS}
         page = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
+        if terrain:
+            page = page.replace("/*TERRAIN*/false", "true")
         (OUT/"compare.html").write_text(page.replace("/*DATA*/",json.dumps(data)),encoding="utf8")
         (OUT/"metrics.json").write_text(json.dumps({s:[r["m"] for r in a] for s,a in data.items()},indent=2))
