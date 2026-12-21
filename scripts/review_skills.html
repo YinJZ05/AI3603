@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>真实示范逐帧对照</title>
+<style>
+*{box-sizing:border-box}body{background:#0c151c;color:#ecf3f8;font:16px/1.6 system-ui;margin:4vh auto;width:min(940px,94%)}small,p{color:#a9bdc9}h1{font-size:27px;margin:4px 0}header,.line{display:flex;gap:10px;flex-wrap:wrap;align-items:center}button,select{color:inherit;font:inherit;border:1px solid #425969;background:#172a37;border-radius:8px;padding:7px 12px;cursor:pointer}button:hover{border-color:#6be5bd}main{display:grid;grid-template-columns:minmax(0,1.12fr) 1fr;gap:24px;margin:18px 0}img{width:100%;image-rendering:pixelated;border-radius:10px;display:block}section{background:#14242f;border-radius:12px;padding:20px}article{border-bottom:1px solid #324452;padding:13px 0}strong{display:block;font-size:20px}em{font:14px monospace;color:#bed0db;margin-left:8px}input{width:100%;accent-color:#54d7b3}#play{background:#6be5bd;color:#10251e}#info{margin-left:auto}footer{margin-top:14px;color:#a7bbc9;font-size:14px}@media(max-width:670px){main{grid-template-columns:1fr}article{padding:6px 0}section{padding:12px}img{max-width:380px;margin:auto}}
+</style>
+<small>AI3603　/　阶段 B　　真实 MineRL 示范 · 离线预测</small>
+<h1>同一帧画面，专家和模型怎么选？</h1>
+<p>画面来自 A 组的真实专家轨迹。只有专家动作被执行，后续画面由专家产生。模型只对当前画面和标准状态做预测。</p>
+<header><select id="scene"></select><select id="filter"><option>所有动作</option><option>新版仍错</option><option>新版改对</option><option>新版退步</option><option>转向错误</option><option>砍树动作</option></select><small id="count"></small></header>
+<main><div><img id="frame" alt="真实游戏观测"><input id="seek" type="range" min="0" value="0"><div class="line"><button id="prev">←</button><button id="play">播放</button><button id="next">→</button><small id="info"></small></div></div><section><small id="tick"></small><div id="rows"></div><p id="result"></p></section></main>
+<footer>每次宏动作一帧，原始分辨率 64 × 64。可用左右键逐帧查看。播放按固定间隔，非实时速度，跨局或跳帧处自动停止。选择“全部片段”后可用方向键跨局逐项检查。第一轮显示单独模型，新版使用第二轮采木模型和原庇护组合。</footer>
+<script>
+const D=/*DATA*/, el=id=>document.getElementById(id),names={forward:"前进",forward_jump:"跳跃前进",turn_left:"左转",turn_right:"右转",turn_left_big:"大幅左转",turn_right_big:"大幅右转",look_up:"抬头",look_down:"低头",look_level:"平视",chop:"挥击采集",sneak:"潜行",dig_down:"向下挖",seal_above:"封顶",noop:"等待"};
+const scenes=[...new Set(D.map(d=>d.scene))].sort((a,b)=>Number(b.startsWith("采木"))-Number(a.startsWith("采木")));
+el("scene").add(new Option("全部片段","")); for(let s of scenes)el("scene").add(new Option(s,s));
+let items=[],i=0,timer;
+function stop(){clearInterval(timer);timer=null;el("play").textContent="播放"}
+function refresh(){stop();i=0;items=D.filter(d=>{let [a,b,c,e]=d.a;return (!el("scene").value||el("scene").value===d.scene)&&[true,e!==a,e===a&&b!==a,e!==a&&b===a,a.startsWith("turn")&&e!==a,a==="chop"][el("filter").selectedIndex]});el("count").textContent=items.length+" 条";el("seek").max=Math.max(0,items.length-1);document.querySelector("main").hidden=!items.length;document.querySelector("main").style.display=items.length?"grid":"none";if(items.length)show()}
+function show(){let d=items[i];el("frame").src="data:image/png;base64,"+d.img;el("seek").value=i;el("info").textContent=(i+1)+" / "+items.length;el("tick").textContent=d.scene+" ｜ 第 "+d.t+" 刻";el("rows").innerHTML=d.a.map((a,j)=>'<article><small>'+["专家实际执行","迭代前","第一轮","新版组合"][j]+'</small><strong style="color:'+(j===0?"white":a===d.a[0]?"#6be5bd":"#ffac83")+'">'+(names[a]||a)+'<em>'+a+'</em></strong></article>').join("");el("result").textContent=d.a[0]===d.a[3]?"新版与专家一致":"新版与专家不一致"}
+function step(n){stop();i=Math.max(0,Math.min(items.length-1,i+n));if(items.length)show()}
+el("prev").onclick=()=>step(-1);el("next").onclick=()=>step(1);el("seek").oninput=e=>{stop();i=+e.target.value;show()};el("scene").onchange=el("filter").onchange=refresh;
+el("play").onclick=()=>{if(timer)return stop();el("play").textContent="暂停";timer=setInterval(()=>{let n=items[i+1];if(!n||n.scene!==items[i].scene||n.t!==items[i].end)return stop();i++;show()},650)};
+document.onkeydown=e=>{if(e.target.matches("select,input"))return;if(e.key==="ArrowRight")step(1);if(e.key==="ArrowLeft")step(-1)};
+el("scene").value=scenes.find(s=>s.startsWith("采木 · 1021"));refresh();
+</script></html>

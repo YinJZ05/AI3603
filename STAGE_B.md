@@ -2,7 +2,37 @@
 
 本目录按 YinJZ05/AI3603 的 main 分支组织。完整目录可直接运行。StageB.zip 是增量包，须合入原仓库。已有修改时先对比 mc_rl/imitation.py 的 bc_step 和 mc_rl/task_env.py 的 step_observer 两处，再合并。其余 B 文件均为新增。未修改 survive_day 或 mc_rl/tasks.py。
 
-## 当前推荐权重
+## 两轮迭代和真实画面对照
+
+当前使用 runs/b/revised/skills.pt。采木采用第二轮模型，庇护沿用上一版双模型。请通过 SkillPolicy 加载。第一轮对参数做指数滑动平均，第二轮对采木训练集额外做水平镜像，同时变换方向、相对角度、合法掩码和动作。两次均为离线 BC 实验，未进行真实 DAgger。
+
+| 版本 | 采木 | 庇护 | 合计 |
+|---|---:|---:|---:|
+| 迭代前组合 | 62/128 | 177/246 | 239/374 |
+| 第一轮单模型 | 63/128 | 151/246 | 214/374 |
+| 第二轮单模型 | 81/128 | 141/246 | 222/374 |
+| 第二轮采木搭配原庇护 | 81/128 | 177/246 | 258/374 |
+
+下载并在浏览器打开 runs/b/review.html，可逐帧查看 A 组在真实 Minecraft 中采集的验证示范。场景由专家控制，学生只预测动作。转向四类合计答对 19/77，挥击 32/40。地图 1021 庇护局 65 开局就有误挖预测。验证集用于选模，不能把这些指标当作真实游戏成功率。
+
+在仓库根目录复现两轮并导出对照页。已有权重时只需运行最后两条。
+
+```bash
+python -m scripts.train_skills --out runs/b/r1 --epochs 15 --arch skill_v2 --lr .001 --balance .42 --augment --ema --seed 42
+python -m scripts.train_skills --out runs/b/r2 --epochs 14 --arch skill_v2 --lr .0008 --balance .32 --augment --ema --mirror --seed 42
+python -m scripts.freeze_skills
+python -m scripts.compare_skills
+python -m scripts.review_skills
+```
+
+在已配置课程 wheel 的机器上录制真实学生开发局，计入 dev 总账。回放在 runs/b/dev 下对应运行目录中的 student_2000.html。录制按宏动作边界采样，遇紧急状态、封顶或达到限额会停止，不代表整日生存。
+
+```bash
+source scripts/game_env.sh
+xvfb-run -a python -m scripts.collect_attempts --dev --seed 2000 --episodes 1 --replay
+```
+
+## 上一版组合
 
 通过 SkillPolicy 加载 runs/b/selected/skills.pt。采木使用 v2，庇护对 v2 和 v3 的 logits 取平均。两者均以相同的 6631 条训练数据学习。v2 用总体与稀有类准确率之和选轮次，v3 加入随机平移、亮度变化，按总体准确率选轮次。二者共享结构，参数独立。只用 load_checkpoint 返回的主网络会漏掉庇护辅助网络。
 
@@ -53,15 +83,15 @@ python -m scripts.train_skills --epochs 20 --out runs/b/retrain
 source scripts/game_env.sh
 xvfb-run -a python -m scripts.skill_dagger --round 1
 xvfb-run -a python -m scripts.skill_dagger --round 2
-for model in selected dagger1 dagger2; do
+for model in revised dagger1 dagger2; do
   xvfb-run -a python -m scripts.collect_attempts --dev --seed 2000 --episodes 6 --weights runs/b/$model/skills.pt
 done
 ```
 
-DAgger 单网络从 v2 热启动。两轮按 0.5、0.25 概率执行专家动作，所有访问状态由 ExpertV2 标注。每轮最多 10 局或 5000 步，按技能时限提前结束。已有 labels.npz 时复用再训练，异常退出后先检查已保存的部分数据。开发集用相同地图，关闭随机探索，比较采木和及时封顶的分子与分母。开发运行只覆盖技能尝试，封顶或出现紧急危险即停。选定版本后再执行下列命令。示例用 selected，替换为实际选定目录。
+DAgger 单网络从 v2 热启动。两轮按 0.5、0.25 概率执行专家动作，所有访问状态由 ExpertV2 标注。每轮最多 10 局或 5000 步，按技能时限提前结束。已有 labels.npz 时复用再训练，异常退出后先检查已保存的部分数据。开发集用相同地图，关闭随机探索，比较采木和及时封顶的分子与分母。开发运行只覆盖技能尝试，封顶或出现紧急危险即停。选定版本后再执行下列命令。示例用 revised，替换为实际选定目录。
 
 ```bash
-xvfb-run -a python -m scripts.collect_attempts --weights runs/b/selected/skills.pt --seed 1100 --episodes 60
+xvfb-run -a python -m scripts.collect_attempts --weights runs/b/revised/skills.pt --seed 1100 --episodes 60
 ```
 
 ## 交给 C
@@ -74,11 +104,10 @@ success 与 risk 为二元标签。仅在成功时使用 elapsed/H 做耗时监�
 
 ```python
 from mc_rl.skill_policy import SkillPolicy, Shaft, achieved
-policy = SkillPolicy("runs/b/selected/skills.pt")
+policy = SkillPolicy("runs/b/revised/skills.pt")
 shaft = Shaft()  # 每局新建，技能切换时保留
 # 在宏动作边界调用，state 来自 snapshot(observation, memory)
 macro = policy.choose(observation, state, goal, tries)
 ```
 
 goal 取 wood、table、pickaxe、shelter。tries 从 0 开始，每执行一个宏加 1，换技能清零。返回宏名称，None 表示当前配方动作非法，交回调度。用 MacroAgent 展开动作，D 负责逐刻中断和跨局清空。每个实际执行的宏结束后调用 shaft.update(prev, macro, state) 得到 sealed。用 achieved(goal, start, state, sealed, table_placed) 核对达成，table_placed 仅在本次 place_table 确认工作台消耗后为真。另检查存活和 H。采木以本次新增一根原木为准。冻结时保留同一代码和权重，使用 policy.version 核对 C 的数据版本。
-
