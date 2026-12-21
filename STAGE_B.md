@@ -2,6 +2,25 @@
 
 本目录按 YinJZ05/AI3603 的 main 分支组织。完整目录可直接运行。StageB.zip 是增量包，须合入原仓库。已有修改时先对比 mc_rl/imitation.py 的 bc_step 和 mc_rl/task_env.py 的 step_observer 两处，再合并。其余 B 文件均为新增。未修改 survive_day 或 mc_rl/tasks.py。
 
+## MineRL 真实学生回放
+
+下载 results/stage_b 下的 student_2000.html 和 student_2001.html，用浏览器打开。两局均由新版权重 runs/b/revised/skills.pt 和 B 的固定开发调度器实际控制，未接入 C、D 或专家接管。每个宏动作结束记录一次，播放帧率与游戏时间不同。可点击各段跳转。results/stage_b/attempts_dev.jsonl 仅用于诊断，不能训练。
+
+- 2000 号地图上，8 次采木超时，原木为 0。第一次庇护超时，第二次在 12488 刻消耗泥土并触发课程 shelter 事件，提前 112 刻封顶。按采集规则随即停止。最后 15 帧可见移动、挖掘与放置。
+- 2001 号地图上，2 次采木超时。第三次在 250 步采集上限处截断，不计成败。未进入庇护阶段。
+- 在地图 2000 的 9592 至 12080 刻，连续 311 次大幅右转，水平位置不变。地图 2001 的 2832 至 3480 刻，连续 81 次跳跃前进，水平位置不变。下一步可对重复转向和受阻移动分别触发恢复，再用相同地图对照。
+- 真实开发总账累计 1709 次宏决策、15968 游戏刻、13 次技能调用、3 个局次额度，含一次因缺少 xrandr 在进入世界前失败的预扣。两局均为开发截段，不代表整日生存。跨机器续跑需同步总账。
+
+本次使用 WSL Ubuntu 24.04、Python 3.8.20、OpenJDK 8、Xvfb、x11-xserver-utils、MineRL 0.4.4 和 PyTorch 2.4.1+cpu。复现时按 docs/环境配置.md 安装，进入环境后运行以下命令。重新运行会消耗开发额度。
+
+```bash
+source scripts/game_env.sh
+xvfb-run -a python -m scripts.collect_attempts --dev --seed 2000 --steps 1500 --replay
+xvfb-run -a python -m scripts.collect_attempts --dev --seed 2001 --steps 250 --replay
+# 用每次运行打印出的路径替换 RUN_DIR
+python -m scripts.student_review RUN_DIR
+```
+
 ## 两轮迭代和真实画面对照
 
 当前使用 runs/b/revised/skills.pt。采木采用第二轮模型，庇护沿用上一版双模型。请通过 SkillPolicy 加载。第一轮对参数做指数滑动平均，第二轮对采木训练集额外做水平镜像，同时变换方向、相对角度、合法掩码和动作。两次均为离线 BC 实验，未进行真实 DAgger。

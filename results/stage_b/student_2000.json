@@ -1,0 +1,126 @@
+{
+  "seed": 2000,
+  "frames": 1460,
+  "ticks": 12488.0,
+  "max_logs": 0.0,
+  "life": 20.0,
+  "actions": {
+    "turn_right_big": 870,
+    "turn_left_big": 560,
+    "chop": 13,
+    "forward_jump": 6,
+    "dig_down": 4,
+    "seal_above": 3,
+    "turn_left": 2,
+    "forward": 1
+  },
+  "longest": {
+    "macro": "turn_right_big",
+    "count": 311,
+    "start": 9592.0,
+    "end": 12080.0,
+    "start_index": 1134
+  },
+  "results": [
+    {
+      "goal": "wood",
+      "start_tick": 0,
+      "end_tick": 1200,
+      "end_reason": "timeout",
+      "decisions": 85,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "wood",
+      "start_tick": 1200,
+      "end_tick": 2400,
+      "end_reason": "timeout",
+      "decisions": 150,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "wood",
+      "start_tick": 2400,
+      "end_tick": 3600,
+      "end_reason": "timeout",
+      "decisions": 150,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "wood",
+      "start_tick": 3600,
+      "end_tick": 4800,
+      "end_reason": "timeout",
+      "decisions": 150,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "wood",
+      "start_tick": 4800,
+      "end_tick": 6000,
+      "end_reason": "timeout",
+      "decisions": 150,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "wood",
+      "start_tick": 6000,
+      "end_tick": 7200,
+      "end_reason": "timeout",
+      "decisions": 150,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "wood",
+      "start_tick": 7200,
+      "end_tick": 8400,
+      "end_reason": "timeout",
+      "decisions": 150,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "wood",
+      "start_tick": 8400,
+      "end_tick": 9600,
+      "end_reason": "timeout",
+      "decisions": 150,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "shelter",
+      "start_tick": 9600,
+      "end_tick": 12000,
+      "end_reason": "timeout",
+      "decisions": 300,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "shelter",
+      "start_tick": 12000,
+      "end_tick": 12488,
+      "end_reason": "success",
+      "decisions": 24,
+      "shaft_depth": 4.176759275064242,
+      "sealed": true,
+      "min_air": 300.0
+    }
+  ]
+}
