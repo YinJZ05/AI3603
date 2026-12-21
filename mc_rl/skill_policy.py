@@ -8,12 +8,14 @@ from mc_rl.hierarchy import GOALS, HORIZON, recipe_action, SEAL_DEADLINE
 from mc_rl.macros import MACROS, MACRO_INDEX, action_mask
 from mc_rl.models import load_checkpoint, to_tensors
 from mc_rl.stage_a import action_input
+from mc_rl.recovery import Recovery
 
 
 
 class SkillPolicy:
     def __init__(self, path, device="cpu"):
         self.device = device
+        self.recovery = Recovery()
         self.model, cfg = load_checkpoint(path, device)
         if (cfg.get("macros") != list(MACROS) or cfg.get("horizons") != HORIZON
                 or cfg.get("repeat") != 8 or self.model.pov_size != 64):
@@ -29,7 +31,7 @@ class SkillPolicy:
             self.shelter_aux = copy.deepcopy(self.model)
             self.shelter_aux.load_state_dict(cfg["shelter_aux"])
         digest = hashlib.sha256(Path(path).read_bytes())
-        for name in ("skill_policy", "hierarchy", "macros", "features", "stage_a", "models"):
+        for name in ("skill_policy", "recovery", "hierarchy", "macros", "features", "stage_a", "models"):
             digest.update(Path(__file__).with_name(name + ".py").read_bytes().replace(b"\r\n", b"\n"))
         self.version = digest.hexdigest()
 
@@ -52,7 +54,10 @@ class SkillPolicy:
             return name if action_mask(state)[MACRO_INDEX[name]] else None
         x = action_input(observation, state, goal)
         logits = self.logits(to_tensors({k: v[None] for k, v in x.items()}, self.device), goal)
-        return MACROS[int(logits.argmax(-1).item())]
+        if tries == 0:
+            self.recovery = Recovery()
+        proposed = MACROS[int(logits.argmax(-1).item())]
+        return self.recovery.choose(state, goal, proposed)
 
 
 class Shaft:

@@ -1,0 +1,95 @@
+{
+  "seed": 2000,
+  "frames": 57,
+  "ticks": 968.0,
+  "max_logs": 3.0,
+  "life": 20.0,
+  "actions": {
+    "chop": 10,
+    "forward_jump": 10,
+    "forward": 7,
+    "look_up": 5,
+    "turn_right": 4,
+    "craft_planks": 3,
+    "place_table": 3,
+    "look_down": 2,
+    "turn_left_big": 2,
+    "turn_right_big": 2,
+    "seal_above": 2,
+    "look_level": 1,
+    "craft_table": 1,
+    "back": 1,
+    "craft_stick": 1,
+    "craft_pickaxe": 1,
+    "dig_down": 1
+  },
+  "longest": {
+    "macro": "forward_jump",
+    "count": 5,
+    "start": 384.0,
+    "end": 424.0,
+    "start_index": 23
+  },
+  "results": [
+    {
+      "goal": "wood",
+      "start_tick": 0,
+      "end_tick": 192,
+      "end_reason": "success",
+      "decisions": 9,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "wood",
+      "start_tick": 192,
+      "end_tick": 344,
+      "end_reason": "success",
+      "decisions": 9,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "wood",
+      "start_tick": 344,
+      "end_tick": 632,
+      "end_reason": "success",
+      "decisions": 21,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "table",
+      "start_tick": 632,
+      "end_tick": 712,
+      "end_reason": "success",
+      "decisions": 7,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "pickaxe",
+      "start_tick": 712,
+      "end_tick": 752,
+      "end_reason": "success",
+      "decisions": 4,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "shelter",
+      "start_tick": 752,
+      "end_tick": 968,
+      "end_reason": "success",
+      "decisions": 6,
+      "shaft_depth": 2.0,
+      "sealed": true,
+      "min_air": 300.0
+    }
+  ]
+}
