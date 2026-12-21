@@ -1,0 +1,58 @@
+{
+  "seed": 2001,
+  "frames": 251,
+  "ticks": 3480.0,
+  "max_logs": 0.0,
+  "life": 20.0,
+  "actions": {
+    "forward_jump": 142,
+    "chop": 37,
+    "forward": 29,
+    "turn_left_big": 9,
+    "look_up": 9,
+    "turn_right_big": 8,
+    "turn_left": 8,
+    "turn_right": 3,
+    "look_down": 3,
+    "look_level": 2
+  },
+  "longest": {
+    "macro": "forward_jump",
+    "count": 81,
+    "start": 2832.0,
+    "end": 3480.0,
+    "start_index": 169
+  },
+  "results": [
+    {
+      "goal": "wood",
+      "start_tick": 0,
+      "end_tick": 1208,
+      "end_reason": "timeout",
+      "decisions": 81,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "wood",
+      "start_tick": 1208,
+      "end_tick": 2408,
+      "end_reason": "timeout",
+      "decisions": 70,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    },
+    {
+      "goal": "wood",
+      "start_tick": 2408,
+      "end_tick": 3480,
+      "end_reason": "cut_short",
+      "decisions": 99,
+      "shaft_depth": 0.0,
+      "sealed": false,
+      "min_air": 300.0
+    }
+  ]
+}

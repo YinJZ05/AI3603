@@ -18,3 +18,8 @@ runs/stage_a/
 runs/local/
 .DS_Store
 Thumbs.db
+# Stage B local budget and transient trajectories
+runs/b/budget.sqlite*
+runs/b/dev/
+runs/b/attempts/
+runs/b_mock/
