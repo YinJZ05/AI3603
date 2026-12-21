@@ -40,6 +40,38 @@ class PovEncoder(nn.Module):
         return self.net(x)
 
 
+class SkillEncoder(nn.Module):
+    """Retain spatial layout for targeting and normalize each visual stage."""
+    def __init__(self, hidden):
+        super().__init__()
+        layers = []
+        for a, b in [(3, 24), (24, 48), (48, 64), (64, 64)]:
+            layers.extend([nn.Conv2d(a, b, 3, 2, 1, bias=False),
+                           nn.BatchNorm2d(b), nn.SiLU()])
+        self.layers = nn.Sequential(*layers, nn.Dropout2d(.15), nn.Flatten(),
+                                    nn.Linear(1024, hidden), nn.LayerNorm(hidden), nn.SiLU())
+
+    def forward(self, pov):
+        return self.layers(pov.permute(0, 3, 1, 2).float() / 127.5 - 1)
+
+
+class SkillState(nn.Module):
+    def __init__(self, dim, hidden):
+        super().__init__()
+        self.layers = nn.Sequential(nn.Linear(dim + 10, hidden), nn.LayerNorm(hidden),
+                                    nn.SiLU(), nn.Linear(hidden, hidden), nn.SiLU())
+
+    def forward(self, x):
+        # VECTOR_NAMES: air, pitch, vertical displacement and stagnant decisions.
+        stuck = (x[:, 15] * 8).round()
+        pitch = x[:, 8]
+        flags = torch.stack([stuck >= 2, stuck >= 3, stuck >= 8,
+                             stuck % 4 == 3, stuck % 4 == 0,
+                             pitch.abs() > 20 / 90, pitch < -10 / 90,
+                             pitch > .8, x[:, 3] < .97, x[:, 9] <= -.25], dim=1)
+        return self.layers(torch.cat([x, flags.float()], dim=1))
+
+
 class ActorCritic(nn.Module):
     def __init__(self, vec_dim, num_actions, arch="cnn", hidden=256, vec_hidden=128, pov_size=64):
         super().__init__()
@@ -55,6 +87,12 @@ class ActorCritic(nn.Module):
             self.pov = PovEncoder(hidden)
             trunk_in = hidden + vec_hidden
             self.trunk = nn.Sequential(_init(nn.Linear(trunk_in, hidden), 2 ** 0.5), nn.ReLU())
+            feat = hidden
+        elif arch == "skill_v2":
+            self.vec = SkillState(vec_dim, vec_hidden)
+            self.pov = SkillEncoder(hidden)
+            self.trunk = nn.Sequential(nn.Linear(hidden + vec_hidden, hidden),
+                                       nn.LayerNorm(hidden), nn.SiLU(), nn.Dropout(.25))
             feat = hidden
         elif arch == "mlp":
             self.pov = None

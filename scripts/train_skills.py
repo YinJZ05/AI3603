@@ -11,7 +11,7 @@ from mc_rl.hierarchy import HORIZON, GOALS
 from mc_rl.macros import MACROS
 
 
-def train(out, epochs, device, extra=(), initial=None, mock=False):
+def train(out, epochs, device, extra=(), initial=None, mock=False, arch="cnn", balance=.5, lr=3e-4, seed=0):
     out = Path(out)
     out.mkdir(exist_ok=True, parents=True)
     parts = []
@@ -27,12 +27,12 @@ def train(out, epochs, device, extra=(), initial=None, mock=False):
             parts.append({k: z[k] for k in parts[0]})
     data = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
     model = load_checkpoint(initial, device)[0] if initial else None
-    model, history = train_bc(data, model=model, epochs=epochs, device=device, batch_size=128)
+    model, history = train_bc(data, model=model, arch=arch, balance=balance, lr=lr, seed=seed, epochs=epochs, device=device, batch_size=128)
     metrics = {}
     for g in (0, 3):
         idx = np.flatnonzero(parts[1]['goal'] == g)
         metrics[GOALS[g]] = dict(n=len(idx), **evaluate_bc(model, parts[1], idx, device))
-    config = dict(mock=mock, horizons=HORIZON, macros=list(MACROS), repeat=8, pov_size=64,
+    config = dict(arch=model.arch, balance=balance, lr=lr, seed=seed, mock=mock, horizons=HORIZON, macros=list(MACROS), repeat=8, pov_size=64,
                   best_epoch=max(h['epoch'] for h in history if h.get('best')),
                   dagger_files=list(map(str, extra)))
     save_checkpoint(str(out/'skills.pt'), model, config)
@@ -45,6 +45,10 @@ if __name__ == '__main__':
     parser.add_argument('--out', default='runs/b/bc')
     parser.add_argument('--epochs', type=int, default=20)
     parser.add_argument('--device', default='cpu')
+    parser.add_argument("--arch", choices=["cnn", "skill_v2"], default="cnn")
+    parser.add_argument("--balance", type=float, default=.5)
+    parser.add_argument("--lr", type=float, default=3e-4)
+    parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     torch.set_num_threads(4)
     train(**vars(args))
