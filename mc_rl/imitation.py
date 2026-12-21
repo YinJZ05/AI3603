@@ -160,7 +160,7 @@ def load_demos(paths, drop_tasks=(), drop_from=()):
 
 
 def train_bc(data, model=None, arch="cnn", epochs=20, batch_size=256, lr=3e-4, device="cuda",
-             balance=0.5, log_fn=print, val_frac=0.05, seed=0):
+             balance=0.5, log_fn=print, val_frac=0.05, seed=0, augment=False):
     """带类别重加权的交叉熵。balance=0 不加权，1 完全按类别频率倒数加权。"""
     from mc_rl.features import vector_size
 
@@ -215,6 +215,15 @@ def train_bc(data, model=None, arch="cnn", epochs=20, batch_size=256, lr=3e-4, d
             mb = train_idx[start:start + batch_size]
             obs = to_tensors({k: data[k][mb] for k in ("vec", "pov", "mask")}, device)
             labels = torch.as_tensor(data["labels"][mb], device=device)
+            if augment:
+                # Preserve left/right asymmetry of the teacher. Never perturb validation.
+                x = obs["pov"].permute(0, 3, 1, 2).float()
+                y0, x0 = rng.integers(0, 5, size=2)
+                height, width = x.shape[-2:]
+                x = F.pad(x, (2, 2, 2, 2), mode="replicate")
+                x = x[:, :, y0:y0+height, x0:x0+width]
+                gain = torch.empty(len(mb), 1, 1, 1, device=device).uniform_(.85, 1.15)
+                obs["pov"] = (x * gain).clamp(0, 255).permute(0, 2, 3, 1)
             losses.append(bc_step(model, optimizer, obs, labels, class_w))
         acc = evaluate_bc(model, data, val_idx, device)
         history.append({"epoch": epoch + 1, "loss": float(np.mean(losses)), "split": split,
@@ -223,6 +232,9 @@ def train_bc(data, model=None, arch="cnn", epochs=20, batch_size=256, lr=3e-4, d
                f"rare_acc {acc['val_rare_acc']:.3f}")
         # 稀有动作（合成、放置、进食……）才是技能的关键，和总体准确率一起作为选模型的依据
         score = acc["val_acc"] + acc["val_rare_acc"]
+        if augment:
+            # Optimize top-1 directly. Rare labels are still reported.
+            score = acc["val_acc"]
         if score > best_score:
             best_score = score
             best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
