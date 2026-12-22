@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 import numpy as np
-from mc_rl.recovery import Recovery, Safety, SpatialMemory, ShaftProgress, Terrain, trunk_action
+from mc_rl.recovery import Recovery, Safety, SpatialMemory, ShaftProgress, Terrain, trunk_action, tree_target
 
 
 class RecoveryTest(unittest.TestCase):
@@ -89,10 +89,10 @@ class RecoveryTest(unittest.TestCase):
 
     def test_anchor(self):
         shaft = ShaftProgress()
-        self.s.update(y=70, yaw=0, wooden_pickaxe=0, dirt=2, cobblestone=0)
+        self.s.update(y=70, pitch=85, yaw=0, wooden_pickaxe=0, dirt=2, cobblestone=0)
         for i in range(2):
             self.assertEqual(shaft.choose(self.s, "forward"), "sneak")
-        action = shaft.choose(self.s, "forward")
+        action = shaft.choose(self.s, "forward", np.full((64,64,3),[120,80,50]))
         self.assertEqual(action, "dig_down")
         self.s.update(y=68)
         self.assertEqual(shaft.choose(self.s, "forward"), "seal_above")
@@ -134,14 +134,49 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(Terrain.surface(sand),(True,False))
         self.assertEqual(Terrain.surface(snow),(False,True))
         t = Terrain()
-        for i in range(6):
+        for i in range(5):
             self.s.update(yaw=i*60)
             a = sand.copy()
             if i==4:
                 a[10:30,26:38]=[45,70,30]
             move = t.scan(self.s,a)
-        self.assertEqual(move,"turn_left_big")
+        self.assertEqual(move,"forward_jump")
         self.assertFalse(t.views)
+
+    def test_stone_probe_and_relocate(self):
+        with np.load("results/stage_b/terrain/round2/student_2009.npz") as z:
+            rock = z["frames"][690]
+        self.s.update(y=60,pitch=85,yaw=0,wooden_pickaxe=0,dirt=7,cobblestone=0)
+        shaft = ShaftProgress()
+        moves = [shaft.choose(self.s,"dig_down",rock) for _ in range(4)]
+        self.assertEqual(moves,["sneak","sneak","chop","look_level"])
+        self.assertIsNone(shaft.anchor)
+        self.assertEqual(shaft.reason,"relocate")
+        self.assertTrue(shaft.choose(self.s,"dig_down",rock).startswith("turn_"))
+
+    def test_probe_drop_and_bounded_digs(self):
+        self.s.update(y=70,pitch=85,yaw=0,wooden_pickaxe=0,dirt=1,cobblestone=0)
+        shaft = ShaftProgress()
+        for _ in range(3):
+            move = shaft.choose(self.s,"dig_down")
+        self.assertEqual(move,"chop")
+        self.s["y"]=69
+        moves = [shaft.choose(self.s,"dig_down") for _ in range(100)]
+        self.assertEqual(shaft.anchor,(0,69,0))
+        self.assertEqual(moves[0],"dig_down")
+        self.assertLessEqual(moves.count("dig_down"),15)
+        self.assertEqual(shaft.reason,"blocked_shaft")
+
+    def test_early_scan_exit(self):
+        with np.load("results/stage_b/terrain/round2/student_2006.npz") as z:
+            tree = z["frames"][522]
+        self.assertIsNotNone(tree_target(tree))
+        t = Terrain()
+        t.scanning = True
+        self.s.update(yaw=0)
+        self.assertNotEqual(t.scan(self.s,tree),"turn_right_big")
+        self.assertFalse(t.scanning)
+        self.assertIsNone(tree_target(np.full((64,64,3),[90,60,30])))
 
     def test_swim(self):
         self.s["air"] = 100

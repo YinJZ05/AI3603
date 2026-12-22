@@ -4,8 +4,38 @@ import numpy as np
 from collections import deque
 
 
+def tree_target(pov):
+    """Find a vertical strip of bark with foliage directly above it."""
+    if pov is None:
+        return None
+    r,g,b = pov.astype(float).transpose(2,0,1)
+    bark = (r>18) & (g>.47*r) & (g<.82*r) & (b<.68*g)
+    leaves = (g>1.07*r) & (g>1.09*b) & (g>7)
+    # Broad dirt banks and isolated grass edges often match individual bark pixels.
+    if bark.mean()>.22 or leaves[:26].mean()<.10:
+        return None
+    columns = bark[18:49].sum(axis=0)>=11
+    edges = np.flatnonzero(np.diff(np.r_[False,columns,False])).reshape(-1,2)
+    choices = []
+    for left,right in edges:
+        width = right-left
+        if not 3<=width<=23:
+            continue
+        canopy = leaves[:26,max(0,left-6):right+6].mean()
+        if canopy>.18 and bark[18:49,left:right].mean()>.48:
+            choices.append((width*canopy, (left+right)/2, width))
+    return max(choices) if choices else None
+
+
 def trunk_action(pov, pitch):
     """Suggest a small correction for a vertical bark-like region in standard RGB."""
+    tree = tree_target(pov)
+    if tree and abs(pitch)<=25:
+        _,center,width = tree
+        if abs(center-32)>max(5,width/2):
+            return "turn_left" if center<32 else "turn_right"
+        if width<8:
+            return "forward"
     r, g, b = pov.astype(np.float32).transpose(2, 0, 1)
     bark = (r > 10) & (g > .46*r) & (g < .79*r) & (b < .46*r) & (b < .63*g)
     if bark[29:35, 29:35].mean() >= .53 and bark[31:33, 31:33].any():
@@ -230,35 +260,92 @@ class ShaftProgress:
         self.low = None
         self.turns = 0
 
-    def choose(self, s, action):
+        self.probe = None
+        self.move = deque()
+        self.rejected = []
+        self.shifts = 0
+        self.reason = None
+
+    @staticmethod
+    def soft_ground(pov):
+        # RGB is only evidence. Gray stone and granite are deliberately uncertain.
+        if pov is None:
+            return False
+        r,g,b = pov[26:38,26:38].astype(float).transpose(2,0,1)
+        soil = (r>1.23*g) & (g>1.22*b) & (r>40)
+        turf = (g>1.08*r) & (g>1.35*b)
+        snow = (r>165) & (b>165) & (g>165)
+        return (soil | turf | snow).mean()>.65
+
+    def relocate(self, x, z):
+        self.rejected.append((x,z))
+        self.rejected = self.rejected[-8:]
+        self.search = 0
+        self.reason = "relocate"
+        self.move.extend(["turn_right_big"]*(1+len(self.rejected)%3)
+                         +["forward_jump","forward","forward_jump"])
+        return "look_level"
+
+    def choose(self, s, action, pov=None):
+        self.reason = None
         if s["air"] < 270:
+            self.move.clear()
+            self.probe = None
             return action
         x, y, z = s["x"], s["y"], s["z"]
         if self.anchor is None:
+            if self.move:
+                self.reason = "relocate"
+                return self.move.popleft()
             self.search += 1
-            if s["dirt"] or s["cobblestone"]:
-                # Stop horizontal momentum before committing the episode's one shaft.
-                action = "sneak" if self.search<=2 else "dig_down"
-            elif self.search >= 24:
-                action = "dig_down"
-            if action == "dig_down":
-                self.anchor = (x,y,z)
-                self.low = y
-                self.attempts = 1
-            return action
+            if self.search<=2:
+                return "sneak"
+            if any(math.hypot(x-a,z-b)<1.5 for a,b in self.rejected):
+                return self.relocate(x,z)
+            if s["wooden_pickaxe"]:
+                if s["hand"]!="wooden_pickaxe":
+                    return "equip_pickaxe"
+            elif self.probe is not None:
+                a,h,b = self.probe
+                self.probe = None
+                if h-y<.6 or math.hypot(x-a,z-b)>.7:
+                    return self.relocate(x,z)
+            else:
+                self.reason = "probe"
+                if s["pitch"]<78:
+                    return "look_down"
+                if not self.soft_ground(pov):
+                    self.probe = (x,y,z)
+                    return "chop"
+            self.anchor = (x,y,z)
+            self.low = y
+            self.attempts = 1
+            return "dig_down"
         ax, ay, az = self.anchor
         dist = math.hypot(x-ax,z-az)
         if dist <= 1.5 and y <= self.low-.6:
             self.low = y
-            self.attempts = 0
+            self.shifts = self.attempts = 0
         if ay-self.low >= 2 and dist <= 1.5 and y <= ay-1 and (s["dirt"] or s["cobblestone"]):
             return "seal_above"
+        if self.move:
+            return self.move.popleft()
+        if self.shifts >= 4 and self.attempts >= 3 and dist<=1.5:
+            # No valid new anchor after the first dig. Stop futile digging.
+            self.reason = "blocked_shaft"
+            return "sneak"
         if self.attempts >= 3 or dist > 1.5:
             toward = math.degrees(math.atan2(x-ax,az-z))
             delta = (toward-s["yaw"]+180)%360-180
             if dist > .65 and abs(delta)>30 and self.turns<3:
                 self.turns += 1
                 return "turn_right_big" if delta>0 else "turn_left_big"
+            if dist <= 1.5:
+                self.shifts += 1
+                if dist<=.65:
+                    self.attempts = 0
+                    self.move.append("forward")
+                    return "turn_right_big"
             self.attempts = self.turns = 0
             return "forward_jump" if dist>.65 else "forward"
         self.attempts += 1
@@ -316,9 +403,15 @@ class Terrain:
     def scan(self,s,pov):
         if abs(s["pitch"])>12:
             return "look_level"
+        tree = tree_target(pov)
+        if tree:
+            self.views.clear()
+            self.scanning = False
+            self.plan.clear()
+            return trunk_action(pov,s["pitch"]) or "forward"
         score,offset = self.vegetation(pov)
         self.views.append((score,s["yaw"]+offset))
-        if len(self.views)<6:
+        if len(self.views)<6 and not (len(self.views)>=2 and score>=900):
             return "turn_right_big"
         score,yaw = max(self.views,key=lambda item:item[0])
         self.views.clear()
@@ -386,6 +479,9 @@ class Terrain:
             if self.scanning:
                 self.next_scan = tick+360
                 return self.scan(s,pov)
+            if self.plan and self.reason in ("retarget","grassland") and tree_target(pov):
+                self.plan.clear()
+                return trunk_action(pov,s["pitch"]) or "forward"
             if self.plan and self.reason in ("retarget","grassland") and pov is not None and trunk_action(pov,s["pitch"])=="chop":
                 self.plan.clear()
         elif self.reason!="climb" and not self.search:

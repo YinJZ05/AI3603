@@ -92,9 +92,9 @@ class SkillPolicy:
         proposed = MACROS[int(logits.argmax(-1).item())]
         action = self.recovery.choose(state, goal, proposed, x["pov"])
         if goal == "shelter":
-            adjusted = self.shaft_progress.choose(state, action)
+            adjusted = self.shaft_progress.choose(state, action, observation.get("pov"))
             if adjusted != action:
-                self.override = "shaft"
+                self.override = self.shaft_progress.reason or "shaft"
                 self.recovery = Recovery()
             return adjusted
         return action

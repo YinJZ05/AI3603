@@ -149,3 +149,9 @@ macro = policy.choose(observation, state, goal, tries)
 ```
 
 goal 取 wood、table、pickaxe、shelter。tries 从 0 开始，每执行一个宏加 1，换技能清零。返回宏名称，None 表示当前配方动作非法，交回调度。用 MacroAgent 展开动作，D 负责逐刻中断和跨局清空。每个实际执行的宏结束后调用 shaft.update(prev, macro, state) 得到 sealed。用 achieved(goal, start, state, sealed, table_placed) 核对达成，table_placed 仅在本次 place_table 确认工作台消耗后为真。另检查存活和 H。采木以本次新增一根原木为准。冻结时保留同一代码和权重，使用 policy.version 核对 C 的数据版本。
+
+## 井位试挖与提前结束扫描
+
+首次 dig_down 会永久锁定计分井口，水平偏移超过 1.5 格不能计入井深。无木镐时先停稳并看向脚下，对不确定的地面用 chop 试挖，未下降时标记位置并换址。有木镐时先装备。锁定后只尝试局部调整，持续失败则停止空挖并蹲守。评分器保持原样。软地面颜色和树干树冠组合均为启发式估计，可能受照明和遮挡影响。
+
+运行 python -m unittest scripts.test_recovery scripts.test_skills 检查原有轨迹帧与模拟状态。此次只做离线验证，没有新增开发局。历史 terrain/round2 录像对应 c1cd765，不能用作新版实测成绩。
