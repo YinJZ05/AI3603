@@ -5,11 +5,11 @@
 </style>
 <header><div><small>AI3603　 /　B 组技能执行器　 /　MineRL 0.4.4</small><h1>受伤退避与采木路线对照</h1></div><div><button id="a">地图 2006</button> <button id="b">地图 2009</button></div></header>
 <main id="cards"></main>
-<nav><button id="play">播放</button><button id="prev">−8 刻</button><button id="next">+8 刻</button><button id="home">回到开局</button>
-<select id="speed"><option value="1">1×</option><option selected value="4">4×</option><option value="12">12×</option><option value="32">32×</option></select><strong id="progress"></strong></nav>
-<input type="range" id="seek" min="0" value="0" step="8">
+<nav><button id="play">播放</button><button id="prev">上一帧</button><button id="next">下一帧</button><button id="home">回到开局</button>
+<select id="speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option selected value="1">1×</option><option value="4">4×</option><option value="12">12×</option><option value="32">32×</option></select><strong id="progress"></strong></nav>
+<input type="range" id="seek" min="0" value="0" step="1">
 <div id="jumps" class="line"></div>
-<footer>三段录像按游戏刻对齐。画面为每次宏动作结束时的 64 × 64 原始观测，动作之间保留上一帧。封顶或采集结束后画面停留。原木按实际入包累计，超时入包计入原木数，按时成功率只统计完整尝试。路线按各局范围单独缩放，灰线是整局路线，绿线为已走路径，橙点为掉血，白点为当前位置。局部停留指采木期间在 12 × 12 格水平范围内没有新增原木的最长连续时间。最低生命按宏动作边界统计。每列下方汇总显示整段结果。起点列出 X、Y、Z 坐标，同地图出生位置可能不同。</footer>
+<footer>三段录像按游戏刻对齐。1× 每秒 20 刻。逐帧按钮跳至任一列的相邻记录时刻。画面为每次宏动作结束时的 64 × 64 原始观测，动作之间保留上一帧。封顶或采集结束后画面停留。原木按实际入包累计，超时入包计入原木数，按时成功率只统计完整尝试。路线按各局范围单独缩放，灰线是整局路线，绿线为已走路径，橙点为掉血，白点为当前位置。局部停留指采木期间在 12 × 12 格水平范围内没有新增原木的最长连续时间。最低生命按宏动作边界统计。每列下方汇总显示整段结果。起点列出 X、Y、Z 坐标，同地图出生位置可能不同。</footer>
 <script>
 const runs=/*DATA*/, $=id=>document.getElementById(id), probe=/*PROBE*/false, terrain=probe||/*TERRAIN*/false, titles=probe?['改进前 · c1cd765','新版 · a4155d2']:terrain?['改进前 · 位置记忆','第一轮 · 回坡与换向','第二轮 · 地形选路']:['改进前','第一轮 · 退避','第二轮 · 位置记忆'];
 if(terrain)document.querySelector('h1').textContent='低洼脱困、换目标与庇护对照';
@@ -40,6 +40,14 @@ function load(seed){pause();$('a').className=seed===2006?'on':'';$('b').classNam
 $('cards').innerHTML=ds.map(({m},i)=>'<section><strong>'+titles[i]+'</strong><img id="im'+i+'"><b id="state'+i+'"></b><br><small id="info'+i+'"></small><canvas width="660" height="190" id="route'+i+'"></canvas><article>采木按时成功　<b>'+m.wood_ok+' / '+m.wood_n+'</b>　原木 '+m.logs+'<br>最低生命 '+Math.round(m.life_min*10)/10+(probe?' · 采木转向 '+m.wood_turns+'/'+m.wood_actions:' · 局部停留 '+m.local_ticks+' 刻')+'<br>木镐 '+(m.milestones.pickaxe||'—')+' · 封顶 '+(m.milestones.shelter||'—')+' 刻'+(probe?' · 下挖 '+m.dig_count+' 次':'')+'<br><small>起点 '+m.start.join(' / ')+'</small></article></section>').join('');
 $('jumps').replaceChildren();ds.forEach(({m},i)=>{for(let [label,t] of [['结束前',probe?m.ticks-240:null],['检查地面',m.events.probe?.[0]],['换址',m.events.relocate?.[0]],['停止空挖',m.events.blocked_shaft?.[0]],['回坡',m.events.climb?.[0]],['换目标',m.events.retarget?.[0]],['找材料',m.events.prospect?.[0]],['泥土入包',m.first_dirt],['下挖',m.first_dig],['草地',m.events.grassland?.[0]],['受伤前',m.hits.length?Math.max(1,m.hits[0].tick-40):null],['局部停留',m.local_start||1],['换区',m.events.escape?.[0]],['井位调整',m.events.shaft?.[0]],['预警',m.events.visual?.[0]],['首根原木',m.first],['木镐',m.milestones.pickaxe],['封顶',m.milestones.shelter]])if(t){let b=document.createElement('button');b.textContent=titles[i].split(' ·')[0]+' '+label+' '+(t===1?0:t);b.onclick=()=>{pause();draw(t===1?0:t)};$('jumps').append(b)}});draw(0)}
 $('a').onclick=()=>load(2006);$('b').onclick=()=>load(2009);$('seek').oninput=e=>{pause();draw(+e.target.value)};
-$('play').onclick=()=>{if(timer)return pause();if(clock>=limit)draw(0);$('play').textContent='暂停';timer=setInterval(()=>draw(clock+2*Number($('speed').value)),100)};
-$('home').onclick=()=>{pause();draw(0)};$('prev').onclick=()=>{pause();draw(clock-8)};$('next').onclick=()=>{pause();draw(clock+8)};load(2006);
+$('play').onclick=()=>{if(timer)return pause();if(clock>=limit)draw(0);$('play').textContent='暂停';let last=performance.now();timer=setInterval(()=>{const now=performance.now();draw(clock+(now-last)*.02*Number($('speed').value));last=now},50)};
+$('home').onclick=()=>{pause();draw(0)};function stepFrame(direction){
+ pause();
+ let target=direction>0?limit:0;
+ for(const {frames} of ds)for(const [tick] of frames){
+   if((tick-clock)*direction>0 && (target-tick)*direction>0)target=tick;
+ }
+ draw(target);
+}
+$('prev').onclick=()=>stepFrame(-1);$('next').onclick=()=>stepFrame(1);load(2006);
 </script></html>
