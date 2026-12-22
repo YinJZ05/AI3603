@@ -52,12 +52,30 @@ def measure(folder, seed):
     m.update(version=rows[0]["controller_version"], life_min=min(r["life"] for r in tr),
              life_end=tr[-1]["life"], hits=hits, local_ticks=best[0], local_start=best[1],
              local_end=best[2], wood_ticks=end, events={})
-    if OUT.name == "terrain":
+    if OUT.name in ("terrain","probe"):
         m["wood_min_y"] = round(min(r["y"] for r in tr if r["ticks"]<=end),1)
         m["first_dirt"] = next((int(r["ticks"]) for r in tr if r["dirt"]),None)
         m["first_dig"] = next((int(r["ticks"]) for r in tr if r["macro"]=="dig_down"),None)
         m["dig_count"] = sum(r["macro"]=="dig_down" for r in tr)
+    if OUT.name == "probe":
+        wood = [r for r in tr[1:] if r["ticks"]<=end]
+        m["wood_actions"] = len(wood)
+        m["wood_turns"] = sum(r["macro"].startswith("turn_") for r in wood)
+        m["wood_chops"] = sum(r["macro"]=="chop" for r in wood)
+        m["log_ticks"] = [int(r["ticks"]) for prev,r in zip(tr,tr[1:]) if r["log"]>prev["log"]]
+        m["moves"] = sum(r.get("override")=="relocate" and r["macro"]=="look_level" for r in tr)
+        m["probe_chops"] = sum(r.get("override")=="probe" and r["macro"]=="chop" for r in tr)
+        m["depth"] = 0
+        for i,r in enumerate(tr):
+            if r["macro"]=="dig_down":
+                start = tr[i-1]
+                depth = [start["y"]-q["y"] for q in tr[i:]
+                         if (q["x"]-start["x"])**2+(q["z"]-start["z"])**2<=2.25]
+                m["depth"] = round(max([0]+depth),2)
+                break
     for r,f in zip(tr,run["frames"]):
+        if OUT.name == "probe":
+            f[3] = round(r["life"],1)
         reason=r.get("override")
         f.extend([reason, round(r["y"],1), int(r["dirt"])])
         if reason:
@@ -71,16 +89,24 @@ if __name__ == "__main__":
     if terrain:
         sys.argv.remove("--terrain")
         OUT = ROOT/"terrain"
+    probe = "--probe" in sys.argv
+    if probe:
+        sys.argv.remove("--probe")
+        baseline = ROOT/"terrain"/"round2"
+        OUT = ROOT/"probe"
     if len(sys.argv) == 3:
         folder = OUT/sys.argv[2]
         import_round(Path(sys.argv[1]),folder)
         metrics = {seed:measure(folder,seed)["m"] for seed in SEEDS}
         (folder/"metrics.json").write_text(json.dumps(metrics,indent=2))
     else:
-        data = {seed:[measure(folder,seed) for folder in (baseline,OUT/"round1",OUT/"round2")]
+        folders = (baseline,OUT/"latest") if probe else (baseline,OUT/"round1",OUT/"round2")
+        data = {seed:[measure(folder,seed) for folder in folders]
                 for seed in SEEDS}
         page = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
         if terrain:
             page = page.replace("/*TERRAIN*/false", "true")
+        if probe:
+            page = page.replace("/*PROBE*/false", "true").replace("三段录像","两段录像")
         (OUT/"compare.html").write_text(page.replace("/*DATA*/",json.dumps(data)),encoding="utf8")
         (OUT/"metrics.json").write_text(json.dumps({s:[r["m"] for r in a] for s,a in data.items()},indent=2))

@@ -29,7 +29,7 @@ class Checks(unittest.TestCase):
 
     def test_allocations(self):
         self.assertEqual(tuple(map(sum,zip(*LIMITS.values()))), (100000,100))
-        self.assertEqual(LIMITS["dev"], (30000,24))
+        self.assertEqual(LIMITS["dev"], (30000,26))
 
     def test_limit(self):
         with self.b.db:

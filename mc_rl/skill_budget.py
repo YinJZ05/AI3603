@@ -2,7 +2,7 @@
 import sqlite3
 from pathlib import Path
 
-LIMITS = {"dagger": (10000, 20), "attempts": (60000, 56), "dev": (30000, 24)}
+LIMITS = {"dagger": (10000, 20), "attempts": (60000, 54), "dev": (30000, 26)}
 
 
 class Budget:
