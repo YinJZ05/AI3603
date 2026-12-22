@@ -1,0 +1,98 @@
+{
+  "2006": {
+    "start": [
+      2.5,
+      69.0,
+      0.5
+    ],
+    "decisions": 1011,
+    "ticks": 23983,
+    "wood_ok": 0,
+    "wood_n": 3,
+    "logs": 0,
+    "first": null,
+    "right": 6,
+    "turn": 9,
+    "jump": 4,
+    "milestones": {},
+    "stop": "episode_end",
+    "version": "dae24265b2efadf0d17b240596468dd1643c159bfd2078f4a1265e0d7c402f6e",
+    "life_min": 20.0,
+    "life_end": 20.0,
+    "hits": [],
+    "local_ticks": 792,
+    "local_start": 2560,
+    "local_end": 3352,
+    "wood_ticks": 3600,
+    "frames": 23983,
+    "seconds": 1199.15,
+    "fps": 20,
+    "render_size": 256,
+    "input_size": 64,
+    "overrides": {
+      "tree_net": 38,
+      "escape": 18,
+      "climb": 43,
+      "retarget": 21,
+      "shaft": 562,
+      "probe": 7
+    },
+    "pickups": []
+  },
+  "2009": {
+    "start": [
+      -131.5,
+      74.0,
+      105.5
+    ],
+    "decisions": 406,
+    "ticks": 3896,
+    "wood_ok": 0,
+    "wood_n": 3,
+    "logs": 0,
+    "first": null,
+    "right": 7,
+    "turn": 9,
+    "jump": 2,
+    "milestones": {
+      "shelter": 3896
+    },
+    "stop": "success",
+    "version": "dae24265b2efadf0d17b240596468dd1643c159bfd2078f4a1265e0d7c402f6e",
+    "life_min": 18.0,
+    "life_end": 20.0,
+    "hits": [
+      {
+        "tick": 504,
+        "life": 18.0,
+        "next": "back"
+      },
+      {
+        "tick": 2184,
+        "life": 18.0,
+        "next": "back"
+      }
+    ],
+    "local_ticks": 752,
+    "local_start": 1016,
+    "local_end": 1768,
+    "wood_ticks": 3664,
+    "frames": 3896,
+    "seconds": 194.8,
+    "fps": 20,
+    "render_size": 256,
+    "input_size": 64,
+    "overrides": {
+      "grassland": 111,
+      "tree_net": 38,
+      "climb": 38,
+      "damage": 2,
+      "retreat": 8,
+      "prospect": 8,
+      "retarget": 19,
+      "shaft": 3,
+      "probe": 7
+    },
+    "pickups": []
+  }
+}

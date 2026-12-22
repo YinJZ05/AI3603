@@ -115,7 +115,7 @@ python -m scripts.train_skills --epochs 20 --out runs/b/retrain
 
 ## 真实环境交互
 
-按 docs/环境配置.md 准备课程专用 MineRL wheel、Linux x86_64、Python 3.8、Java 8。先核对全组已有交互。本目录从空账本开始，所有进程必须共用同一本地 runs/b/budget.sqlite，不要在多台机器各开一份。总账依次记录阶段、宏决策数、局数、游戏刻和高层启动数。训练阶段分配 10000/20、60000/54、30000/26（地形复测从技能尝试累计调入 6 局，决策步不变），派发前预扣，崩溃不退回预扣额度。模拟环境只写 runs/b_mock。
+按 docs/环境配置.md 准备课程专用 MineRL wheel、Linux x86_64、Python 3.8、Java 8。先核对全组已有交互。本目录从空账本开始，所有进程必须共用同一本地 runs/b/budget.sqlite，不要在多台机器各开一份。总账依次记录阶段、宏决策数、局数、游戏刻和高层启动数。训练阶段分配 10000/20、60000/52、30000/28（地形复测从技能尝试累计调入 8 局，决策步不变），派发前预扣，崩溃不退回预扣额度。模拟环境只写 runs/b_mock。
 
 ```bash
 source scripts/game_env.sh

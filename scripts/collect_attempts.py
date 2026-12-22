@@ -121,6 +121,33 @@ def attempt(env, obs, policy, shaft, budget, row, remaining, guard=None):
         reason=="interrupted" and not row.get("emergency_shelter"))
 
 
+class TickRecorder:
+    """Tap the renderer inside action repeat without changing observations or actions."""
+    def __init__(self, base, path):
+        import cv2
+        self.cv = cv2
+        self.base = base
+        self.step = base.env.step
+        self.count = 0
+        self.writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"FFV1"), 20, (256,256))
+        if not self.writer.isOpened():
+            raise RuntimeError("FFV1 writer unavailable")
+        base.env.step = self.capture
+
+    def capture(self, action):
+        result = self.step(action)
+        rgb = result[0]["pov"]
+        if rgb.shape != (256,256,3):
+            raise ValueError(rgb.shape)
+        self.writer.write(self.cv.cvtColor(rgb,self.cv.COLOR_RGB2BGR))
+        self.count += 1
+        return result
+
+    def close(self):
+        self.base.env.step = self.step
+        self.writer.release()
+
+
 def collect(args):
     dev = args.dev
     stage = "dev" if dev else "attempts"
@@ -137,7 +164,10 @@ def collect(args):
     if policy.mock and not args.mock:
         raise ValueError("Mock weights are excluded from real collection")
     budget = Budget(root/"budget.sqlite", stage)
-    env = TaskEnv(make_base_factory("mock" if args.mock else "minerl", privileged=False), record=args.replay)
+    size = 256 if args.video else 64
+    recorder = None
+    env = TaskEnv(make_base_factory("mock" if args.mock else "minerl", privileged=False,
+                                    resolution=(size,size)), record=args.replay)
     out.mkdir(parents=True)
     print(out)
     remaining = args.steps
@@ -146,6 +176,9 @@ def collect(args):
             for ep, seed in enumerate(seeds):
                 if remaining <= 0 or not budget.reserve(episode=True):
                     break
+                if args.video:
+                    env._ensure_base(seed)
+                    recorder = TickRecorder(env.base,out/f"ticks_{seed}.avi")
                 guard = ShelterGuard()
                 rng = random.Random(seed)
                 obs = env.reset("survive_day", seed)
@@ -180,6 +213,10 @@ def collect(args):
                         break
                     previous, result = goal, row["end_reason"]
                     i += 1
+                if recorder:
+                    recorder.close()
+                    assert recorder.count == env.mem.ticks
+                    recorder = None
                 if args.replay:
                     from mc_rl.render import save_replay, render_replay
                     tag = ("mock" if args.mock else "student") + "_" + str(seed)
@@ -188,6 +225,8 @@ def collect(args):
                     path = save_replay(str(out), tag, replay)
                     render_replay(path, str(out/(tag + ".html")))
     finally:
+        if recorder:
+            recorder.close()
         env.close()
         print("stage, steps, episodes, ticks, choices", budget.totals())
 
@@ -196,6 +235,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--weights", default="runs/b/revised/skills.pt")
     p.add_argument("--mock", action="store_true")
+    p.add_argument("--video", action="store_true", help="Save 256px MineRL frames at 20 fps")
     p.add_argument("--replay", action="store_true")
     p.add_argument("--dev", action="store_true")
     p.add_argument("--seed", type=int, default=1100)

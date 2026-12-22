@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MineRL · 逐刻实测</title>
+<style>
+*{box-sizing:border-box}body{margin:4vh auto;background:#10171a;color:#f5f5eb;font:16px/1.65 system-ui;max-width:1000px;padding:0 18px}header,nav{display:flex;gap:9px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:26px;margin:4px 0 16px}button,select{background:#203036;color:inherit;border:1px solid #455a60;border-radius:7px;padding:7px 12px;cursor:pointer;font:inherit}button:hover,.on{background:#96e3b6;color:#092118}main{display:grid;grid-template-columns:minmax(0,560px) 1fr;gap:24px;margin:20px 0}video{width:100%;background:black;aspect-ratio:1;display:block;border-radius:9px}aside{background:#19262b;padding:20px;border-radius:10px}small,p{color:#b1c2c6}strong{font-size:22px;color:#96e3b6}#stats{white-space:pre-line;font-variant-numeric:tabular-nums}#events button{font-size:14px}hr{border:0;border-bottom:1px solid #3f5054;margin:22px 0}@media(max-width:740px){main{grid-template-columns:1fr}}
+</style>
+<header><div><small>AI3603　/　MineRL 0.4.4　/　B 组</small><h1>生存策略 · 逐刻实测</h1></div><nav><button id="a">地图 2006</button><button id="b">地图 2009</button></nav></header>
+<main><div><video id="v" controls playsinline preload="auto"></video><nav style="margin-top:12px"><button id="prev">−1 帧</button><button id="next">+1 帧</button><select id="speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>正常速度</option></select></nav></div>
+<aside><small>当前动作</small><br><strong id="act"></strong><p id="stats"></p><hr><small>跳到事件前两秒</small><nav id="events"></nav><hr><div id="result"></div></aside></main>
+<small>原始渲染 256 × 256 · 策略输入 64 × 64 · 每秒 20 帧。视频每刻记录，右侧生命与背包显示最近一次决策结束时的观测。每局仅录到测试停止。</small>
+<script>
+const data=/*DATA*/, $=id=>document.getElementById(id),v=$('v');
+let d;
+function show(){
+ const tick=Math.min(d.ticks,Math.floor(v.currentTime*20)+1);
+ const i=d.trace.findIndex(r=>r[0]>=tick),r=d.trace[Math.max(0,i)],s=d.trace[Math.max(0,i-(r[0]>tick?1:0))];
+ $('act').textContent=r[1];
+ $('stats').textContent='第 '+tick+' / '+d.ticks+' 刻\n生命 '+s[2]+'　高度 '+s[3]+'\n原木库存 '+s[4]+'　泥土 '+s[5];
+}
+function load(n){
+ d=data[n];v.src='map_'+n+'.mp4';v.playbackRate=Number($('speed').value);
+ $('a').className=n==2006?'on':'';$('b').className=n==2009?'on':'';
+ $('events').replaceChildren();
+ for(const [label,t] of d.events){const b=document.createElement('button'); b.textContent=label+' · '+t;b.onclick=()=>{v.currentTime=Math.max(0,t/20-2);v.play()};$('events').append(b)}
+ $('result').textContent=d.result;show();
+}
+$('a').onclick=()=>load(2006);$('b').onclick=()=>load(2009);
+$('speed').onchange=()=>v.playbackRate=Number($('speed').value);
+for(const [id,k] of [['prev',-1],['next',1]])$(id).onclick=()=>{v.pause();v.currentTime=(Math.floor(v.currentTime*20+.001)+k+.01)/20};
+v.onloadedmetadata=()=>{v.playbackRate=Number($('speed').value);show()};v.onseeked=show;setInterval(show,50);load(2006)
+</script></html>

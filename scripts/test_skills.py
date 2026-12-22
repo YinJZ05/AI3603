@@ -31,7 +31,7 @@ class Checks(unittest.TestCase):
 
     def test_allocations(self):
         self.assertEqual(tuple(map(sum,zip(*LIMITS.values()))), (100000,100))
-        self.assertEqual(LIMITS["dev"], (30000,26))
+        self.assertEqual(LIMITS["dev"], (30000,28))
 
     def test_limit(self):
         with self.b.db:
@@ -121,6 +121,30 @@ class Checks(unittest.TestCase):
         self.assertFalse(stop)
         self.assertTrue(row["emergency_shelter"])
         self.assertEqual(row["decisions"],1)
+
+    def test_tick_capture(self):
+        import numpy as np
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        from scripts.collect_attempts import TickRecorder
+        from mc_rl.features import pov_array
+        frame = np.zeros((256,256,3),dtype=np.uint8)
+        raw = {"pov":frame}
+        result = raw, 0., False, {}
+        step = Mock(return_value=result)
+        base = SimpleNamespace(env=SimpleNamespace(step=step))
+        cv = Mock()
+        cv.cvtColor.return_value = frame
+        with patch.dict("sys.modules",{"cv2":cv}):
+            tap = TickRecorder(base,"test.avi")
+            for _ in range(8):
+                self.assertIs(base.env.step({}),result)
+            self.assertEqual(tap.count,8)
+            self.assertEqual(tap.writer.write.call_count,8)
+            self.assertEqual(pov_array(raw,64).shape,(64,64,3))
+            tap.close()
+            self.assertIs(base.env.step,step)
+            tap.writer.release.assert_called_once()
 
     def test_recipes(self):
         env = self.env
