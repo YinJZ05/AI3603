@@ -16,8 +16,30 @@ from mc_rl.stage_a import planner_input
 from mc_rl.task_env import TaskEnv, make_base_factory
 
 
-def select(state, mem, previous, result, rng, epsilon):
+class ShelterGuard:
+    """Latch the shelter goal after repeated failed searches or recent damage."""
+    def __init__(self):
+        self.failures = 0
+        self.hits = []
+        self.forced = False
+
+    def observe(self, prev, state):
+        tick = state["ticks"]
+        self.hits = [t for t in self.hits if tick-t<=240]
+        if state["life"] < prev["life"]:
+            self.hits.append(tick)
+        self.forced |= len(self.hits)>=2 or state["life"]<=10
+
+    def finish(self, goal, reason):
+        if goal=="wood":
+            self.failures = self.failures+1 if reason in ("timeout","failed") else 0
+            self.forced |= self.failures>=3
+
+
+def select(state, mem, previous, result, rng, epsilon, forced=False):
     available = feasible_goals(state, mem, False)
+    if forced:
+        return "shelter", 1., "shelter", [g=="shelter" for g in GOALS]
     remaining = SEAL_DEADLINE - HORIZON["shelter"] - mem.ticks
     mask = [bool(ok and (g == "shelter" or
                  (state["life"] > 8 and state["food"] > 5 and HORIZON[g] <= remaining)))
@@ -33,7 +55,7 @@ def danger(s):
     return s["life"] <= 4 or s["air"] < 30 or s["alive"] < .5
 
 
-def attempt(env, obs, policy, shaft, budget, row, remaining):
+def attempt(env, obs, policy, shaft, budget, row, remaining, guard=None):
     start = env.state.copy()
     goal, limit = row["goal"], row["H"]
     low = dict(life=start["life"], air=start["air"], died=False)
@@ -62,6 +84,8 @@ def attempt(env, obs, policy, shaft, budget, row, remaining):
         steps += 1
         budget.record(info["ticks"] - before, int(steps == 1))
         s = env.state
+        if guard is not None and goal=="wood":
+            guard.observe(prev,s)
         sealed = shaft.update(prev, info["macro"], s)
         placed |= info["macro"] == "place_table" and env.mem.table_pos is not None
         elapsed = info["ticks"] - row["start_tick"]
@@ -71,6 +95,9 @@ def attempt(env, obs, policy, shaft, budget, row, remaining):
             reason = "success"
         elif danger(s) or low["air"] < 30 or low["life"] <= 4:
             reason = "interrupted"
+        elif goal=="wood" and guard is not None and guard.forced:
+            reason = "interrupted"
+            row["emergency_shelter"] = True
         elif elapsed >= limit:
             reason = "timeout"
         elif done:
@@ -90,7 +117,8 @@ def attempt(env, obs, policy, shaft, budget, row, remaining):
                sealed=sealed, timely=shaft.timely, table_pos=env.mem.table_pos,
                dig_anchor=shaft.anchor, shaft_depth=shaft.depth,
                inventory_delta={k: int(s[k] - start[k]) for k in INVENTORY_ITEMS})
-    return obs, done or sealed or not valid or reason in ("death", "interrupted")
+    return obs, done or sealed or not valid or reason=="death" or (
+        reason=="interrupted" and not row.get("emergency_shelter"))
 
 
 def collect(args):
@@ -118,12 +146,13 @@ def collect(args):
             for ep, seed in enumerate(seeds):
                 if remaining <= 0 or not budget.reserve(episode=True):
                     break
+                guard = ShelterGuard()
                 rng = random.Random(seed)
                 obs = env.reset("survive_day", seed)
                 previous, result, shaft, i = None, "spawn", Shaft(), 0
                 while remaining > 0 and not danger(env.state):
                     goal, prob, preferred, mask = select(env.state, env.mem, previous,
-                                                        result, rng, 0 if dev else .2)
+                                                        result, rng, 0 if dev else .2, guard.forced)
                     x, _ = planner_input(env.state, mask, previous, result)
                     row = dict(run_id=run, worker_id=os.getpid(), episode_id=ep,
                                decision_id=i, seed=seed, split="dev" if dev else split_for(seed),
@@ -136,7 +165,8 @@ def collect(args):
                     pending = out/"pending.json"
                     pending.write_text(json.dumps(dict(row, valid=False, end_reason="incomplete")))
                     try:
-                        obs, stop = attempt(env, obs, policy, shaft, budget, row, remaining)
+                        obs, stop = attempt(env, obs, policy, shaft, budget, row, remaining, guard)
+                        guard.finish(goal,row["end_reason"])
                     except BaseException:
                         row.update(valid=False, end_reason="crash", success=None, risk=None,
                                    end_tick=env.mem.ticks)

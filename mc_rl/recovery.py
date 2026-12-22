@@ -130,6 +130,7 @@ class Recovery:
 class Safety:
     """Interrupt on fresh damage or a nearby saturated green hazard."""
     def __init__(self):
+        self.watch = ThreatWatch()
         self.life = None
         self.plan = deque()
         self.reason = None
@@ -150,6 +151,7 @@ class Safety:
         if s["air"] < 270:
             self.plan.clear()
             return None
+        turn = self.watch.choose(pov) if goal=="wood" and not self.plan else None
         if hit:
             # Never keep backing into damage from behind.
             if self.last == "back":
@@ -157,6 +159,9 @@ class Safety:
             else:
                 self.plan = deque(["back", "back", "turn_right_big", "turn_right_big", "forward_jump"])
             self.reason = "damage"
+        elif turn:
+            self.plan = deque(["back",turn,turn,"forward_jump"])
+            self.reason = "threat"
         elif not self.plan and goal == "wood" and self.ahead(pov):
             self.plan = deque(["back", "turn_left_big", "forward_jump"])
             self.reason = "visual"
@@ -515,3 +520,95 @@ class Terrain:
                 return self.scan(s,pov)
             return "forward_jump"
         return None
+
+
+class ThreatWatch:
+    """Track approximate zombie/creeper silhouettes in consecutive public RGB frames."""
+    def __init__(self):
+        self.previous = None
+        self.cooldown = 0
+
+    def choose(self, pov):
+        if self.cooldown:
+            self.cooldown -= 1
+            self.previous = None
+            return None
+        if pov is None:
+            self.previous = None
+            return None
+        r,g,b = pov.astype(float).transpose(2,0,1)
+        green = (g>1.3*r)&(g>1.35*b)&(g>45)
+        cyan = (g>1.55*r)&(b>1.55*r)&(abs(g-b)<45)&(g>55)
+        blue = (b>1.35*g)&(b>1.35*r)&(b>40)
+        black = (r+g+b)<95
+        # A small creeper can appear for only one macro before detonation.
+        # Require a dark face, narrow green torso and split feet against a clear flank.
+        candidates = black & (r+g+b<30) & np.roll(green,1,axis=0)
+        for y,x in zip(*np.where(candidates[9:49,7:57])):
+            y,x = int(y)+9,int(x)+7
+            if (black[y-1:y+2,x-1:x+2].sum()>=2
+                    and green[y-1:y+3,x-1:x+3].sum()>=8
+                    and green[y+3:y+7,x-1:x+3].sum()>=10
+                    and green[y+7:y+10,x-2:x+4].sum()>=6
+                    and green[y+2:y+8,x-5:x-1].sum()<3
+                    and green[y+2:y+8,x+3:x+7].sum()<3):
+                self.cooldown = 10
+                return "turn_left_big" if x>=32 else "turn_right_big"
+        old = self.previous
+        self.previous = None
+        for size in (12,8,5):
+            for y in range(6,58-3*size,size//2):
+                for x in range(6,58-size,size//2):
+                    cx = x+size//2
+                    if not green[y+size//2,cx] and not green[y,cx]:
+                        continue
+                    head = np.s_[y:y+size,x:x+size]
+                    if green[head].mean()<.38:
+                        continue
+                    body = np.s_[y+size:y+2*size,x:x+size]
+                    legs = np.s_[y+2*size:y+3*size,x:x+size]
+                    zombie = cyan[body].mean()>.36 and blue[legs].mean()>.22
+                    creeper = (green[body].mean()>.55 and green[legs].mean()>.25
+                               and .10<black[head].mean()<.48
+                               and green[y:y+2*size,x-3:x].mean()<.28
+                               and green[y:y+2*size,x+size:x+size+3].mean()<.28)
+                    if not zombie and not creeper:
+                        continue
+                    self.previous = (cx,size)
+                    if size>=12 or (old and abs(cx-old[0])<12 and size>=old[1]):
+                        self.cooldown = 10
+                        return "turn_left_big" if cx>=32 else "turn_right_big"
+                    return None
+        return None
+
+
+class WoodFocus:
+    """Carry a bounded search for adjacent logs across one-log skill boundaries."""
+    def __init__(self):
+        self.logs = None
+        self.scan = deque()
+        self.remaining = 0
+        self.streak = 0
+        self.reason = None
+
+    def choose(self, s, prediction):
+        if self.logs is not None and s["log"]>self.logs:
+            self.scan = deque(["look_level","look_up","look_up","look_up",
+                               "look_level","look_down","look_down","look_level"])
+            self.remaining = 12
+            self.streak = 0
+        self.logs = s["log"]
+        if self.remaining and self.scan:
+            self.remaining -= 1
+            self.reason = "same_tree"
+            if prediction=="chop" and self.streak<2:
+                self.streak += 1
+                return "chop"
+            self.streak = 0
+            return self.scan.popleft()
+        self.reason = "tree_net"
+        if not prediction or self.streak>=3:
+            self.streak = 0
+            return None
+        self.streak += 1
+        return prediction

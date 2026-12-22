@@ -5,7 +5,9 @@ import torch
 from mc_rl.skill_budget import Budget, LIMITS
 from mc_rl.skill_policy import Shaft, SkillPolicy
 from mc_rl.task_env import TaskEnv, make_base_factory
-from scripts.collect_attempts import attempt, select
+from scripts.collect_attempts import attempt, select, ShelterGuard
+from mc_rl.recovery import WoodFocus, Safety
+import numpy as np
 import random
 
 
@@ -63,6 +65,62 @@ class Checks(unittest.TestCase):
         state = dict(self.env.state, life=6)
         goal, prob, _, _ = select(state, self.env.mem, None, "spawn", random.Random(1), .2)
         self.assertEqual((goal, prob), ("shelter", 1.))
+
+    def test_same_tree(self):
+        focus = WoodFocus()
+        self.assertIsNone(focus.choose(dict(log=0),None))
+        self.assertEqual(focus.choose(dict(log=1),None),"look_level")
+        self.assertEqual(focus.choose(dict(log=1),None),"look_up")
+        self.assertEqual(focus.choose(dict(log=1),"chop"),"chop")
+        self.assertEqual(focus.choose(dict(log=2),None),"look_level")
+        for _ in range(13):
+            action = focus.choose(dict(log=2),None)
+        self.assertIsNone(action)
+
+    def test_archived_creeper(self):
+        with np.load("results/stage_b/probe/latest/student_2009.npz") as z:
+            frame = z["frames"][-2]
+        guard = Safety()
+        self.assertEqual(guard.choose(dict(life=20,air=300),frame,"wood"),"back")
+        self.assertEqual(guard.reason,"threat")
+
+    def test_mob_before_damage(self):
+        pov = np.zeros((64,64,3),np.uint8)
+        for y,color in zip((14,22,30),((55,95,45),(20,110,110),(30,35,90))):
+            pov[y:y+8,38:46] = color
+        guard = Safety()
+        state = dict(life=20,air=300)
+        self.assertIsNone(guard.choose(state,pov,"wood"))
+        self.assertEqual(guard.choose(state,pov,"wood"),"back")
+        self.assertEqual(guard.reason,"threat")
+        self.assertEqual(guard.choose(state,pov,"wood"),"turn_left_big")
+
+    def test_emergency(self):
+        guard = ShelterGuard()
+        guard.finish("wood","timeout")
+        guard.finish("wood","success")
+        for _ in range(2):
+            guard.finish("wood","timeout")
+        self.assertFalse(guard.forced)
+        guard.finish("wood","timeout")
+        goal,prob,_,mask = select(self.env.state,self.env.mem,"wood","timeout",
+                                   random.Random(1),1.,guard.forced)
+        self.assertEqual((goal,prob,sum(mask)),("shelter",1.,1))
+        guard = ShelterGuard()
+        guard.observe(dict(life=20),dict(ticks=100,life=18))
+        guard.observe(dict(life=18),dict(ticks=500,life=16))
+        self.assertFalse(guard.forced)
+        guard.observe(dict(life=16),dict(ticks=512,life=14))
+        self.assertTrue(guard.forced)
+
+    def test_handoff(self):
+        guard = ShelterGuard()
+        guard.forced = True
+        row = dict(goal="wood",start_tick=0,H=1200)
+        _,stop = attempt(self.env,self.obs,self.policy,Shaft(),self.b,row,5,guard)
+        self.assertFalse(stop)
+        self.assertTrue(row["emergency_shelter"])
+        self.assertEqual(row["decisions"],1)
 
     def test_recipes(self):
         env = self.env

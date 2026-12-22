@@ -8,6 +8,9 @@ from mc_rl.hierarchy import GOALS, HORIZON, recipe_action, SEAL_DEADLINE
 from mc_rl.macros import MACROS, MACRO_INDEX, action_mask
 from mc_rl.models import load_checkpoint, to_tensors
 from mc_rl.stage_a import action_input
+from mc_rl.features import pov_array
+from mc_rl.tree_net import TreeNet, ACTIONS
+from mc_rl.recovery import WoodFocus
 from mc_rl.recovery import Recovery, Safety, SpatialMemory, ShaftProgress, Terrain
 
 
@@ -31,13 +34,21 @@ class SkillPolicy:
             self.shelter_aux = copy.deepcopy(self.model)
             self.shelter_aux.load_state_dict(cfg["shelter_aux"])
         digest = hashlib.sha256(Path(path).read_bytes())
-        for name in ("skill_policy", "recovery", "hierarchy", "macros", "features", "stage_a", "models"):
+        self.tree = None
+        if not self.mock:
+            weights = Path(__file__).resolve().parents[1]/"runs/b/tree/tree.pt"
+            self.tree = TreeNet().to(device)
+            self.tree.load_state_dict(torch.load(weights,map_location=device,weights_only=True))
+            self.tree.eval().requires_grad_(False)
+            digest.update(weights.read_bytes())
+        for name in ("tree_net","skill_policy", "recovery", "hierarchy", "macros", "features", "stage_a", "models"):
             digest.update(Path(__file__).with_name(name + ".py").read_bytes().replace(b"\r\n", b"\n"))
         self.version = digest.hexdigest()
 
     def reset_episode(self):
         self.recovery = Recovery()
         self.safety = Safety()
+        self.focus = WoodFocus()
         self.spatial = SpatialMemory()
         self.terrain = Terrain()
         self.shaft_progress = ShaftProgress()
@@ -68,6 +79,23 @@ class SkillPolicy:
             self.recovery = Recovery()
         emergency = self.safety.choose(state, observation.get("pov"), goal)
         self.override = self.safety.reason
+        if emergency or goal!="wood" or state["air"]<270:
+            self.focus = WoodFocus()
+        elif self.tree is not None:
+            frame = torch.from_numpy(pov_array(observation))[None].to(self.device)
+            confidence, idx = self.tree(frame).softmax(1)[0].max(0)
+            label = ACTIONS[int(idx)]
+            prediction = label if confidence>=.8 and label!="defer" else None
+            move = self.focus.choose(state,prediction)
+            if move:
+                self.override = self.focus.reason
+                self.terrain.plan.clear()
+                self.terrain.views.clear()
+                self.terrain.scanning = False
+                self.spatial.destination = None
+                self.spatial.recent.clear()
+                self.recovery = Recovery()
+                return move
         route = self.terrain.choose(state, goal, tries, observation.get("pov"),
                                     self.shaft_progress.anchor is not None, emergency)
         if route:

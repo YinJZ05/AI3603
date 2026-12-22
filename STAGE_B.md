@@ -155,3 +155,13 @@ goal 取 wood、table、pickaxe、shelter。tries 从 0 开始，每执行一个
 首次 dig_down 会永久锁定计分井口，水平偏移超过 1.5 格不能计入井深。无木镐时先停稳并看向脚下，对不确定的地面用 chop 试挖，未下降时标记位置并换址。有木镐时先装备。锁定后只尝试局部调整，持续失败则停止空挖并蹲守。评分器保持原样。软地面颜色和树干树冠组合均为启发式估计，可能受照明和遮挡影响。
 
 运行 python -m unittest scripts.test_recovery scripts.test_skills 检查原有轨迹帧与模拟状态。此次只做离线验证，没有新增开发局。历史 terrain/round2 录像对应 c1cd765，不能用作新版实测成绩。
+
+## 专家采木辅助模型与紧急庇护
+
+按路线 4 第 44 行，wood 单次技能以新增至少 1 根原木为成功。若下一目标仍为采木，WoodFocus 在同一位置上下寻找相邻原木，最多 12 个宏动作。受伤、缺氧或切换技能时放弃追踪。独立课程 wood 任务仍按原有 1、3、5 根里程碑计分。
+
+运行 python -m scripts.train_tree 从 route4_extended 的采木示范训练 RGB 六分类器。部署时同时保留 runs/b/tree/tree.pt 和原有技能权重。模型学习专家动作，不提供树木框标注。64 张训练地图 4876 帧、3 张选模地图 128 帧，最佳轮次 10，平均类别召回 50.6%。置信度至少 0.8 且非 defer 的 19 帧中 17 帧匹配专家类别，详见 runs/b/tree/metrics.json。这个子集不能代表整局成功率。
+
+ThreatWatch 根据颜色布局和连续帧位置变化预警疑似僵尸及苦力怕，存在误报与漏报。小型苦力怕单帧规则参考 probe/latest 的 2009 失败帧调整，5728 刻触发为回归检查，不能证明能躲开爆炸。该录像未用于模型训练。
+
+scripts.collect_attempts 在连续 3 次采木失败、采木中 240 刻内两次掉血或生命值降到 10 及以下时锁定庇护。保留低血量等安全中止条件。运行 python -m unittest scripts.test_recovery scripts.test_skills 复查。此次未新增游戏局。
