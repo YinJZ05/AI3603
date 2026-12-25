@@ -1,0 +1,774 @@
+diff --git a/Trail14.md b/Trail14.md
+new file mode 100644
+index 0000000..dbaa636
+--- /dev/null
++++ b/Trail14.md
+@@ -0,0 +1,22 @@
++# Trail 14 · B 组接入
++
++在 stage-b 上获取 MineRL-Trail12.1.zip 及 Trail14.patch。解压到独立目录，进入解压根目录，运行下列命令。补丁沿用归档中的 BC、树木模型及树叶分类器，未修改课程环境或训练新权重。
++
++```sh
++git apply --check ../Trail14.patch
++git apply ../Trail14.patch
++sha256sum -c trail14.freeze
++python -m unittest experiment.test_four_skills
++```
++
++## D 的执行接口
++
++每局创建 mc_rl.four_skills.FourSkills() 并调用 reset_episode()。公开 RGB 为 256×256，动作重复 8。按 wood、table、pickaxe、shelter 四个名字传入技能，每次调用 policy.choose(obs, state, goal, tries)，返回 None 时交还调度，每次调用技能时 tries 从 0 开始。宏动作必须用 policy.expand_action(name, state, 8) 展开。训练环境使用 env.step(MACRO_INDEX[name], macro_expander=policy.expand_action)。每局保留一个 Shaft，在每次宏动作后调用 update。D 负责按课程接口逐步发送动作、处理紧急中断和跨局清空状态。
++
++先检查脚下，历史井址限 12 格，返回窗口限 120 游戏刻。木镐已装备时允许对干燥、纹理符合石块的地面试挖。远距离识别结合连续帧树冠轮廓和方向。配方无进展时终止并回报。井深、封顶与时限的判定保持不变。
++
++## C 的尝试数据
++
++在项目根目录以 python -m scripts.collect_attempts 运行，指定 --seed、--episodes、--steps、--run-id，使用全组共用的 runs/b/budget.sqlite。先核账再运行。只纳入 runs/b/attempts 下的同版本 student、valid=true 记录。每行含 81 维 features、goal、H、selection_probability、success、elapsed、risk、min_life、min_air 和 end_reason。仅成功样本监督耗时。1000–1999 按 seed % 20 == 1 留作验证，其余训练。运行 python -m experiment.ablate14 full、rules 或 bc，使用 --seed 2006 或 2009，产生的诊断数据在 runs/b/ablation14 内单独计量，不混入训练。开发对照不能替代 D 的整日评测。
++
++课程依据见 https://github.com/SeasonMist/Homework2-MC/blob/main/Homework2-Minecraft.md 第七章。策略训练最多 100000 次决策或 100 局，先到即止。示范、三基线和消融单列规模。两轮 DAgger 的历史数据未随本包交付。
+diff --git a/experiment/ablate14.py b/experiment/ablate14.py
+new file mode 100644
+index 0000000..a9cd16c
+--- /dev/null
++++ b/experiment/ablate14.py
+@@ -0,0 +1,56 @@
++"""Paired four-skill development ablation. Never export these rows to C."""
++import argparse,hashlib
++from pathlib import Path
++from types import SimpleNamespace
++import numpy as np
++import torch
++from mc_rl.four_skills import FourSkills
++from mc_rl.stage_a import action_input
++from mc_rl.models import to_tensors
++from mc_rl.macros import MACROS, expand
++from mc_rl.skill_budget import Budget
++from scripts import collect_attempts as collect
++
++
++class Rules(FourSkills):
++    def __init__(self,*args):
++        super().__init__(*args)
++        self.foliage=SimpleNamespace(detect=lambda p:(None,np.zeros(p.shape[:2],np.uint8)))
++
++    def logits(self,batch,goal):
++        scores=torch.zeros((1,len(MACROS)))
++        scores[0,MACROS.index('forward')]=1
++        return scores
++
++
++class RawBC(FourSkills):
++    @torch.no_grad()
++    def choose(self,observation,state,goal,tries=0):
++        if goal in ('table','pickaxe'):
++            return super().choose(observation,state,goal,tries)
++        self.actions=self.camera=None
++        self.goal_now=goal
++        if goal=='shelter' and not tries and state['wooden_pickaxe'] and state['hand']!='wooden_pickaxe':
++            return self.emit('equip_pickaxe','equip')
++        data=action_input(observation,state,goal)
++        batch=to_tensors({k:v[None] for k,v in data.items()},self.device)
++        return self.emit(MACROS[int(self.logits(batch,goal).argmax(-1).item())],'raw_bc')
++
++
++if __name__=='__main__':
++    parser=argparse.ArgumentParser()
++    parser.add_argument('variant',choices=['full','rules','bc'])
++    parser.add_argument('--seed',type=int,default=2006,choices=[2006,2009])
++    args=parser.parse_args()
++    torch.set_num_threads(1)
++    ablation=Path('runs/b/ablation14')
++    ablation.mkdir(exist_ok=True,parents=True)
++    ledger=ablation/'usage.sqlite'
++    def make_policy(path):
++        obj={'full':FourSkills,'rules':Rules,'bc':RawBC}[args.variant](path)
++        if args.variant!='full':
++            obj.version=hashlib.sha256(obj.version.encode()+Path(__file__).read_bytes()+args.variant.encode()).hexdigest()
++        return obj
++    options=SimpleNamespace(dev=True,mock=False,video=True,replay=False,weights='runs/b/revised/skills.pt',
++           seed=args.seed,episodes=1,steps=850,run_id='a14-'+args.variant+'-'+str(args.seed))
++    collect.collect(options,policy_factory=make_policy,ablation_root=ablation)
+diff --git a/experiment/replay14.py b/experiment/replay14.py
+new file mode 100644
+index 0000000..0d9462c
+--- /dev/null
++++ b/experiment/replay14.py
+@@ -0,0 +1,54 @@
++"""Compare visual triggers on fixed, recorded Trail 13 frames. No env.step."""
++from pathlib import Path
++import json
++import cv2
++import numpy as np
++import torch
++from mc_rl.trail12 import Trail12BC
++from mc_rl.four_skills import FourSkills
++from mc_rl.features import pov_array
++
++
++def replay(seed):
++    root=Path('runs/b/dev/trail13-'+str(seed))
++    trace=json.loads((root/str(seed)/'trace.json').read_text())
++    cap=cv2.VideoCapture(str(root/('ticks_%s.avi'%seed)))
++    agents=[Trail12BC(),FourSkills()]
++    for agent in agents:
++        agent.surveyed=True
++    records=[]
++    for row in trace:
++        for _ in range(row['end']-row['start']):
++            assert cap.grab()
++        if row['goal']!='wood' or row['log'] or abs(row['pitch'])>12:
++            continue
++        rgb=cv2.cvtColor(cap.retrieve()[1],cv2.COLOR_BGR2RGB)
++        p=pov_array({'pov':rgb},size=64)
++        s=dict(row,ticks=row['end'])
++        canopy,mask=agents[0].foliage.detect(rgb)
++        result={'seed':seed,'time':s['ticks']/20}
++        for name,agent in zip(('trail13','trail14'),agents):
++            agent.raw_view=rgb
++            agent.canopy,agent.mask12=canopy,mask
++            agent.far=None
++            agent.observe_tree(s,p)
++            result[name]=float(agent.far[1]) if agent.far else None
++            result[name+'_lock']=None if agent.goal_yaw is None else float(agent.goal_yaw)
++            if agent.goal_yaw is not None and s['ticks']-agent.last_seen>130:
++                agent.release(s)
++        records.append(result)
++    cap.release()
++    return records
++
++
++if __name__=='__main__':
++    torch.set_num_threads(1)
++    rows=[]
++    for seed in (2006,2009):
++        r=replay(seed)
++        rows.extend(r)
++        for name in ('trail13','trail14'):
++            print(seed,len(r),name,[x['time'] for x in r if x[name]!=None][:6],
++                  next((x['time'] for x in r if x[name+'_lock']!=None),None))
++        print('additional', [x['time'] for x in r if x['trail14']!=None and x['trail13']==None])
++    Path('replay14.json').write_text(json.dumps(rows,indent=2))
+diff --git a/experiment/test_four_skills.py b/experiment/test_four_skills.py
+new file mode 100644
+index 0000000..21e21f9
+--- /dev/null
++++ b/experiment/test_four_skills.py
+@@ -0,0 +1,49 @@
++import unittest
++import torch
++from mc_rl.four_skills import FourSkills
++from mc_rl.hierarchy import feasible_goals, choose_goal
++from mc_rl.macros import MACRO_INDEX
++from mc_rl.task_env import TaskEnv, make_base_factory
++
++
++class FourSkillTest(unittest.TestCase):
++    def setUp(self):
++        torch.set_num_threads(1)
++        self.agent = FourSkills()
++        self.env = TaskEnv(make_base_factory('mock', privileged=False), pov_size=256)
++        self.addCleanup(self.env.close)
++        self.obs = self.env.reset('survive_day', 2006)
++
++    def test_recipe_progress(self):
++        env, agent = self.env, self.agent
++        env.base.inv['log'] = env.state['log'] = 3
++        env.base.pitch = env.state['pitch'] = -75
++        agent.actions = [{'attack': 1}]
++        names = []
++        for i in range(18):
++            goal = choose_goal(env.state, env.mem, feasible_goals(env.state, env.mem, False))
++            name = agent.choose(self.obs, env.state, goal, 0 if goal == 'shelter' else i)
++            names.append(name)
++            self.obs, _, _, _ = env.step(MACRO_INDEX[name], macro_expander=agent.expand_action)
++            if goal == 'shelter':
++                break
++        self.assertIn('look_level', names)
++        self.assertIn('place_table', names)
++        self.assertIsNotNone(env.mem.table_pos)
++        self.assertEqual(env.state['hand'], 'wooden_pickaxe', names)
++        self.assertEqual(env.state['planks'], 3)
++
++    def test_insufficient(self):
++        s = self.env.state
++        for n in range(3):
++            s['log'] = n
++            self.assertEqual(choose_goal(s, self.env.mem, feasible_goals(s, self.env.mem, False)), 'wood')
++        s['log'] = 0
++        self.assertIsNone(self.agent.choose(self.obs, s, 'pickaxe'))
++
++    def test_reset(self):
++        self.agent.prior_logs = 2
++        self.agent.harvest = 45
++        self.agent.reset_episode()
++        self.assertIsNone(self.agent.harvest)
++        self.assertEqual(self.agent.prior_logs, 0)
+diff --git a/mc_rl/expert_v2.py b/mc_rl/expert_v2.py
+index 54a1a6b..8f389f6 100644
+--- a/mc_rl/expert_v2.py
++++ b/mc_rl/expert_v2.py
+@@ -16,7 +16,6 @@ class ExpertV2(Expert):
+         self.ground_search = self.dig_tries = 0
+         self.best_depth = 0
+         self.blocked = False
+-        self.abort_reason = None
+         self.last_wood = None
+         self.last_gain_tick = 0
+         self.turn_out = 0
+@@ -138,21 +137,13 @@ class ExpertV2(Expert):
+             candidates.append((cost[i], dx[i], dz[i]))
+         return min(candidates)[1:] if candidates else None
+ 
+-    def _abort_shaft(self, reason, state):
+-        # Per-skill collectors stop before consuming this fallback. In a
+-        # continuous survival rollout actively try to exit instead of waiting.
+-        self.blocked = True
+-        self.abort_reason = self.reason_detail = reason
+-        if abs(state["pitch"]) > 35:
+-            return "look_level"
+-        return "turn_right_big" if state["stuck"] >= 3 and state["stuck"] % 4 == 0 else "forward_jump"
+-
+     def shelter(self, state, tracker, priv=None):
+         if sealed(tracker):
+             self.reason_detail = "sealed_wait"
+             return "sneak"
+         if self.blocked:
+-            return self._abort_shaft(self.abort_reason, state)
++            self.reason_detail = "failed_wait"
++            return "sneak"
+         if state["wooden_pickaxe"] and state["hand"] != "wooden_pickaxe":
+             return "equip_pickaxe"
+         if tracker.dig_anchor is None:
+@@ -180,17 +171,18 @@ class ExpertV2(Expert):
+         if depth > self.best_depth + .25:
+             self.dig_tries = 0
+             self.best_depth = depth
+-        enough = state["dirt"] + state["cobblestone"] >= 1
+-        # At two blocks an obstructed shaft may still be sealable.
+-        shallow_seal = depth >= 2 and enough and self.dig_tries >= 5
+-        if not shallow_seal and (depth < 2.9 or not enough):
++        if depth < 2.9 or state["dirt"] + state["cobblestone"] < 1:
+             if self.dig_tries >= 5 or depth >= 6:
+-                return self._abort_shaft("dig_blocked", state)
++                self.blocked = True
++                self.reason_detail = "dig_blocked"
++                return "sneak"
+             self.dig_tries += 1
+             return "dig_down"
+         self.committed = True
+         if self.seal_tries >= 8:
+-            return self._abort_shaft("seal_blocked", state)
++            self.blocked = True
++            self.reason_detail = "seal_blocked"
++            return "sneak"
+         self.seal_tries += 1
+         if self.seal_tries == 5:
+             self.reason_detail = "change_angle"
+diff --git a/mc_rl/four_skills.py b/mc_rl/four_skills.py
+new file mode 100644
+index 0000000..6962075
+--- /dev/null
++++ b/mc_rl/four_skills.py
+@@ -0,0 +1,78 @@
++"""Trail 14. One public-observation controller per episode, one macro per call."""
++import hashlib
++from pathlib import Path
++from mc_rl.hierarchy import GOALS, recipe_action
++from mc_rl.macros import action_mask, MACRO_INDEX
++from mc_rl.trail14 import Trail14BC
++
++
++class FourSkills(Trail14BC):
++    def __init__(self, *args, **kwargs):
++        super().__init__(*args, **kwargs)
++        digest = hashlib.sha256(self.version.encode())
++        for name in ('four_skills.py', 'hierarchy.py', 'macros.py', 'task_env.py'):
++            digest.update(Path(__file__).with_name(name).read_bytes())
++        self.version = digest.hexdigest()
++
++    def reset_episode(self):
++        super().reset_episode()
++        self.prior_logs = 0
++        self.placements = 0
++        self.recipe_signature = None
++        self.unchanged = 0
++
++    def wood(self, state, pov, old):
++        # Search a new column if the last one was exhausted before tool cost.
++        if self.finished:
++            self.finished = False
++            self.prior_logs = state['log']
++            self.harvest = self.gather = self.goal_yaw = self.lock = None
++            self.retries = self.cut_index = self.focus = 0
++            self.plan.clear()
++            self.actions = [dict(camera=(-state['pitch'], 45))]
++            return self.emit('turn_right_big', 'resume_search')
++        local = dict(state, log=state['log'] - self.prior_logs)
++        return super().wood(local, pov, old)
++
++    def choose(self, observation, state, goal, tries=0):
++        if goal not in GOALS:
++            raise ValueError(goal)
++        self.actions = self.camera = None
++        if goal in ('wood', 'shelter'):
++            if goal == 'shelter' and tries == 0 and state['wooden_pickaxe'] and (
++                    state['hand'] != 'wooden_pickaxe' and state['air'] >= 275):
++                return self.emit('equip_pickaxe', 'equip')
++            name = super().choose(observation, state, goal, tries)
++            if goal == 'shelter' and self.reason in ('dig_failed', 'seal_failed'):
++                return None
++            return name
++        if self.goal_now != goal or tries == 0:
++            self.goal_now = goal
++            self.plan.clear()
++            self.prev = self.last = None
++            self.placements = 0
++            self.recipe_signature = None
++            self.unchanged = 0
++        emergency = self.safety.choose(state, None, goal)
++        if emergency or state['air'] < 275:
++            return self.emit(emergency or 'forward_jump', 'safety')
++        signature = tuple(state[k] for k in ('log','planks','stick','crafting_table','wooden_pickaxe'))
++        self.unchanged = self.unchanged+1 if signature == self.recipe_signature else 0
++        self.recipe_signature = signature
++        if self.unchanged >= (10 if goal=='table' else 4):
++            self.reason = 'recipe_stalled'
++            return None
++        if goal == 'table' and state['crafting_table']:
++            if state['pitch'] < -25:
++                self.actions = [dict(camera=(-state['pitch'], 0))]
++                return self.emit('look_level', 'level')
++            self.placements += 1
++            if self.placements % 2 == 0:
++                return self.emit('back' if self.placements % 6 == 0 else 'turn_right_big', 'reposition')
++            name = 'place_table'
++        else:
++            name = recipe_action(goal, state, tries)
++        if not action_mask(state)[MACRO_INDEX[name]]:
++            self.reason = 'recipe_unavailable'
++            return None
++        return self.emit(name, name)
+diff --git a/mc_rl/skill_budget.py b/mc_rl/skill_budget.py
+index d38dab5..ded927f 100644
+--- a/mc_rl/skill_budget.py
++++ b/mc_rl/skill_budget.py
+@@ -2,7 +2,7 @@
+ import sqlite3
+ from pathlib import Path
+ 
+-LIMITS = {"dagger": (10000, 20), "attempts": (60000, 46), "dev": (30000, 34)}
++LIMITS = {"dagger": (10000, 20), "attempts": (60000, 52), "dev": (30000, 28)}
+ 
+ 
+ class Budget:
+@@ -34,3 +34,4 @@ class Budget:
+ 
+     def totals(self):
+         return self.db.execute("SELECT * FROM usage ORDER BY stage").fetchall()
++
+diff --git a/mc_rl/trail14.py b/mc_rl/trail14.py
+new file mode 100644
+index 0000000..e009a87
+--- /dev/null
++++ b/mc_rl/trail14.py
+@@ -0,0 +1,155 @@
++"""Local shelter search and multi-frame distant tree cues, public RGB only."""
++import hashlib
++import math
++from pathlib import Path
++import cv2
++import numpy as np
++from mc_rl.guided import delta, offset
++from mc_rl.trail12 import Trail12BC
++
++
++class Trail14BC(Trail12BC):
++    radius = 12
++    return_limit = 120  # ticks of navigation, cumulative per shelter search
++
++    def __init__(self, *args, **kwargs):
++        super().__init__(*args, **kwargs)
++        self.version = hashlib.sha256(self.version.encode()+Path(__file__).read_bytes()).hexdigest()
++
++    def reset_episode(self):
++        super().reset_episode()
++        self.site_start = None
++        self.return_start = None
++        self.crown_history = []
++        self.previous_site = None
++        self.raw_view = None
++
++    def candidates(self, s):
++        t = s['ticks']
++        if self.return_start is not None and t-self.return_start >= self.return_limit:
++            return []
++        x,z = s['x'],s['z']
++        def valid(u,v):
++            if not 3 < math.hypot(u-x,v-z) <= self.radius:
++                return False
++            if math.dist((u,v),self.site_start) > self.radius:
++                return False
++            if any(math.dist((u,v),a)<3 for a in self.rejected):
++                return False
++            return not any(self.atlas.cell(x+(u-x)*f,z+(v-z)*f) in self.atlas.danger
++                           for f in (.33,.67,1.))
++        return [(u,v) for u,v in self.sites if valid(u,v)]
++
++    def stone(self,s,p):
++        if s['hand'] not in ('wooden_pickaxe','stone_pickaxe','iron_pickaxe'):
++            return False
++        if self.ice(p) or self.surface_map(p)[0][6:58,6:58].mean()>.015:
++            return False
++        q = p[20:44,20:44].astype(float)
++        v = q.mean(2)
++        return bool(((np.ptp(q,axis=2)<15)&(v>52)&(v<158)).mean()>.83 and
++                    3 < v.std() < 31 and s['air']>=295 and abs(s['y']-round(s['y']))<.03)
++
++    def shelter(self,s,p,old):
++        if self.anchor is not None or self.fall:
++            return super().shelter(s,p,old)
++        if self.site_start is None:
++            self.site_start = (s['x'],s['z'])
++        # Inspect locally first. Suppress the inherited immediate long return.
++        self.returning = False
++        saved = self.sites
++        self.sites = self.candidates(s) if self.dry and self.site_ticks>=3 else []
++        if self.dest not in self.sites:
++            self.dest = None
++        try:
++            if (s['pitch']>=80 and self.site_ticks>=2 and not self.plan and not self.dry
++                    and self.reason!='check_floor' and self.stone(s,p)):
++                if self.adjusts<4:
++                    step = self.center(s)
++                    if step:
++                        return step
++                if max(abs(s['x']%1-.5),abs(s['z']%1-.5))<.19:
++                    self.anchor = (s['x'],s['y'],s['z'])
++                    self.ground = 'stone'
++                    self.actions = [dict(camera=(88-s['pitch'],0),attack=1)]+[dict(attack=1)]*5
++                    self.digs = 1
++                    return self.emit('dig_down','dig')
++            a = super().shelter(s,p,old)
++            if self.reason=='return_site' and self.return_start is None:
++                self.return_start = s['ticks']
++            return a
++        finally:
++            self.sites = saved
++
++    def navigate(self,s,p):
++        if not self.dest and not self.sites and not self.plan and not self.breach_step:
++            here = (s['x'],s['z'])
++            stalled = self.previous_site and math.dist(here,self.previous_site)<.5
++            self.previous_site = here
++            outward = math.dist(self.site_start,self.atlas.ahead(s,s['yaw'],4)) > self.radius
++            if outward or stalled or self.atlas.cell(*self.atlas.ahead(s,s['yaw'],4)) in self.atlas.danger:
++                angles = (45,-45,90,-90,135,-135,180)
++                def cost(a):
++                    u,v = self.atlas.ahead(s,s['yaw']+a,4)
++                    return (self.atlas.cost(s,s['yaw']+a) + abs(a)/90 +
++                            15*(math.dist(self.site_start,(u,v))>self.radius) +
++                            6*sum(math.dist((u,v),bad)<3 for bad in self.rejected)
++                            + .25*math.dist(self.site_start,(u,v)))
++                turn = min(angles,key=cost)
++                self.actions = [dict(sneak=1,camera=(0,turn))]
++                self.previous_site = None
++                return self.emit('turn_right_big' if turn>0 else 'turn_left_big','local_detour')
++        return super().navigate(s,p)
++
++    def choose(self,observation,state,goal,tries=0):
++        self.raw_view = observation['pov']
++        return super().choose(observation,state,goal,tries)
++
++    @staticmethod
++    def small_crowns(rgb):
++        # A distant crown can occupy only 1-3 samples in the 64px BC view.
++        if rgb is None or rgb.shape[:2] != (256,256):
++            return
++        r,g,b = rgb.astype(float).transpose(2,0,1)
++        sky = (b>135)&(b>r+25)&(b>g+10)
++        ink = ((r<130)&(g<155)&(b<165)).astype('uint8')
++        for x,y,w,h,n in cv2.connectedComponentsWithStats(ink[60:154])[2][1:]:
++            y += 60
++            if not (6<=w<=30 and 4<=h<=30 and .55<=w/h<=3 and n>=13):
++                continue
++            if sky[y-5:y,x:x+w].mean()<.68:
++                continue
++            piece = ink[y:y+h,x:x+w]
++            width = piece.sum(1)
++            # Broad upper part and narrower connected stem against the sky.
++            if width[:max(2,h//2)].max()<.62*w or width[-2:].mean()>.42*w:
++                continue
++            if sky[y+h-2:y+h,x:x+w].mean()<.4:
++                continue
++            if g[y:y+h,x:x+w][piece>0].mean()<.80*r[y:y+h,x:x+w][piece>0].mean():
++                continue
++            yield min(18,7+n//18),float((x+w*.5)/4-.5)
++
++    def target(self,s,p):
++        main = super().target(s,p)
++        if abs(s['pitch'])>12 or not self.surveyed or self.views:
++            return main
++        t = s['ticks']
++        history = [(a,b) for a,b in self.crown_history if 0<t-b<=32]
++        current = []
++        choices = []
++        for size,x in self.small_crowns(self.raw_view):
++            yaw = (s['yaw']+offset(x))%360
++            if any(end>t and abs(delta(yaw,h))<20 for h,end in self.avoid):
++                continue
++            current.append((yaw,t))
++            if any(abs(delta(yaw,a))<7 for a,_ in history):
++                bearing = self.goal_yaw if self.goal_yaw is not None else s['yaw']
++                choices.append((size-.12*abs(delta(bearing,yaw)),size,yaw,x))
++        if main:
++            current.append((main[1],t))
++        self.crown_history = (history+current)[-32:]
++        if not main and choices:
++            _,size,yaw,x = max(choices)
++            self.far = main = (size,yaw,x)
++        return main
+diff --git a/scripts/collect_attempts.py b/scripts/collect_attempts.py
+index 95957eb..31c4c64 100644
+--- a/scripts/collect_attempts.py
++++ b/scripts/collect_attempts.py
+@@ -11,7 +11,8 @@ from mc_rl.hierarchy import (GOALS, HORIZON, SEAL_DEADLINE, choose_goal,
+                              feasible_goals, split_for)
+ from mc_rl.macros import MACRO_INDEX
+ from mc_rl.skill_budget import Budget
+-from mc_rl.skill_policy import SkillPolicy, Shaft, achieved
++from mc_rl.skill_policy import Shaft, achieved
++from mc_rl.four_skills import FourSkills
+ from mc_rl.stage_a import planner_input
+ from mc_rl.task_env import TaskEnv, make_base_factory
+ 
+@@ -55,7 +56,12 @@ def danger(s):
+     return s["life"] <= 4 or s["air"] < 30 or s["alive"] < .5
+ 
+ 
+-def attempt(env, obs, policy, shaft, budget, row, remaining, guard=None):
++def snapshot(s):
++    return {k: float(s[k]) for k in ('x','y','z','yaw','pitch','life','log','dirt',
++            'sealed','sky','planks','stick','crafting_table','wooden_pickaxe','table_near')}
++
++
++def attempt(env, obs, policy, shaft, budget, row, remaining, guard=None, trace=None):
+     start = env.state.copy()
+     goal, limit = row["goal"], row["H"]
+     low = dict(life=start["life"], air=start["air"], died=False)
+@@ -71,14 +77,18 @@ def attempt(env, obs, policy, shaft, budget, row, remaining, guard=None):
+     reason = "failed"
+     while True:
+         prev = env.state
++        if steps >= remaining:
++            reason = "cut_short"
++            break
+         macro = policy.choose(obs, prev, goal, steps)
+         if macro is None:
++            row["failure_detail"] = policy.reason
+             break
+-        if steps >= remaining or not budget.reserve():
++        if not budget.reserve():
+             reason = "cut_short"
+             break
+         before = env.mem.ticks
+-        obs, _, done, info = env.step(MACRO_INDEX[macro])
++        obs, _, done, info = env.step(MACRO_INDEX[macro], macro_expander=policy.expand_action)
+         if env.record and env.trace:
+             env.trace[-1]["override"] = getattr(policy, "override", None)
+         steps += 1
+@@ -88,6 +98,14 @@ def attempt(env, obs, policy, shaft, budget, row, remaining, guard=None):
+             guard.observe(prev,s)
+         sealed = shaft.update(prev, info["macro"], s)
+         placed |= info["macro"] == "place_table" and env.mem.table_pos is not None
++        if trace is not None:
++            trace.append(dict(start=before, end=env.mem.ticks, goal=goal, macro=info['macro'],
++                              reason=policy.reason, axis=float(policy.atlas.axis or 0),
++                              cells=len(policy.atlas.visits), recovering=policy.fall is not None,
++                              placed=env.mem.table_pos is not None, hand=s['hand'],
++                              depth=float(shaft.depth), valid_seal=bool(sealed), **snapshot(s)))
++            if before//400 != env.mem.ticks//400:
++                print('progress', env.mem.ticks, goal, policy.reason, snapshot(s), flush=True)
+         elapsed = info["ticks"] - row["start_tick"]
+         if low["died"] or s["alive"] < .5:
+             reason = "death"
+@@ -107,17 +125,17 @@ def attempt(env, obs, policy, shaft, budget, row, remaining, guard=None):
+         break
+     s = env.state
+     drop = start["life"] - low["life"]
+-    valid = steps > 0 and reason != "cut_short"
++    valid = steps > 0 and reason not in ("cut_short", "episode_end")
+     risk = low["died"] or drop >= 4 or low["air"] < 30 or low["life"] <= 4
+     row.update(end_tick=env.mem.ticks, elapsed=env.mem.ticks-row["start_tick"],
+                decisions=steps, end_reason=reason, valid=valid,
+                success=(reason == "success") if valid else None,
+                risk=bool(risk) if valid else None, max_health_drop=drop,
+-               min_air=low["air"], died=low["died"], covered=bool(s["sky"] < .5),
++               min_life=low["life"], min_air=low["air"], died=low["died"], covered=bool(s["sky"] < .5),
+                sealed=sealed, timely=shaft.timely, table_pos=env.mem.table_pos,
+                dig_anchor=shaft.anchor, shaft_depth=shaft.depth,
+                inventory_delta={k: int(s[k] - start[k]) for k in INVENTORY_ITEMS})
+-    return obs, done or sealed or not valid or reason=="death" or (
++    return obs, done or sealed or not valid or reason=="death" or (goal=="shelter" and reason in ("failed","timeout")) or (
+         reason=="interrupted" and not row.get("emergency_shelter"))
+ 
+ 
+@@ -148,26 +166,41 @@ class TickRecorder:
+         self.writer.release()
+ 
+ 
+-def collect(args):
++def collect(args, policy_factory=FourSkills, ablation_root=None):
+     dev = args.dev
+     stage = "dev" if dev else "attempts"
+     if not args.mock:
+         from survive_day.survive_specs import require_java8
+         require_java8()
+     root = Path("runs/b_mock" if args.mock else "runs/b")
+-    run = uuid.uuid4().hex
++    run = getattr(args,"run_id",None) or uuid.uuid4().hex
++    if not run.replace("-","").isalnum(): raise ValueError(run)
+     out = root/stage/run
+     seeds = range(args.seed, args.seed + args.episodes)
+     if not all((2000 <= x <= 2009 if dev else 1000 <= x <= 1999) for x in seeds):
+         raise ValueError("Check seed range and --dev")
+-    policy = SkillPolicy(args.weights)
++    if ablation_root is not None:
++        if not dev or args.mock:
++            raise ValueError("Ablation restricted to development maps")
++        out = ablation_root/run
++    policy = policy_factory(args.weights)
+     if policy.mock and not args.mock:
+         raise ValueError("Mock weights are excluded from real collection")
+-    budget = Budget(root/"budget.sqlite", stage)
+-    size = 256 if args.video else 64
++    if ablation_root is None and not args.mock and not (root/"budget.sqlite").is_file():
++        raise RuntimeError("Restore shared budget before playing")
++    budget = Budget(ablation_root/"usage.sqlite" if ablation_root is not None else root/"budget.sqlite", stage)
++    if not args.mock and ablation_root is None:
++        totals = budget.totals()
++        if not sum(row[2] for row in totals):
++            raise RuntimeError("Cannot continue this project from a blank team ledger")
++        if sum(r[2] for r in totals)+args.episodes>100:
++            raise RuntimeError("Requested batch exceeds remaining episodes")
++        if args.steps+sum(r[1] for r in totals)>100000:
++            raise RuntimeError("Requested decision cap exceeds remaining budget")
++    size = 256
+     recorder = None
+     env = TaskEnv(make_base_factory("mock" if args.mock else "minerl", privileged=False,
+-                                    resolution=(size,size)), record=args.replay)
++                                    resolution=(size,size)), pov_size=size, record=args.replay)
+     out.mkdir(parents=True)
+     print(out)
+     remaining = args.steps
+@@ -180,8 +213,14 @@ def collect(args):
+                     env._ensure_base(seed)
+                     recorder = TickRecorder(env.base,out/f"ticks_{seed}.avi")
+                 guard = ShelterGuard()
++                policy.reset_episode()
+                 rng = random.Random(seed)
+                 obs = env.reset("survive_day", seed)
++                trace = []
++                target = out/str(seed)
++                target.mkdir()
++                summary = dict(seed=seed, version=policy.version, spawn=snapshot(env.state), stages=[])
++                print("START",summary,flush=True)
+                 previous, result, shaft, i = None, "spawn", Shaft(), 0
+                 while remaining > 0 and not danger(env.state):
+                     goal, prob, preferred, mask = select(env.state, env.mem, previous,
+@@ -190,7 +229,7 @@ def collect(args):
+                     row = dict(run_id=run, worker_id=os.getpid(), episode_id=ep,
+                                decision_id=i, seed=seed, split="dev" if dev else split_for(seed),
+                                controller_version=policy.version,
+-                               source="mock" if args.mock else "student",
++                               source="mock" if args.mock else ("ablation" if ablation_root is not None else "student"),
+                                start_tick=env.mem.ticks, goal=goal, H=HORIZON[goal],
+                                features=x.tolist(), feasible=mask, expert_goal=preferred,
+                                previous_goal=previous, previous_result=result,
+@@ -198,7 +237,7 @@ def collect(args):
+                     pending = out/"pending.json"
+                     pending.write_text(json.dumps(dict(row, valid=False, end_reason="incomplete")))
+                     try:
+-                        obs, stop = attempt(env, obs, policy, shaft, budget, row, remaining, guard)
++                        obs, stop = attempt(env, obs, policy, shaft, budget, row, remaining, guard, trace)
+                         guard.finish(goal,row["end_reason"])
+                     except BaseException:
+                         row.update(valid=False, end_reason="crash", success=None, risk=None,
+@@ -208,6 +247,11 @@ def collect(args):
+                         f.write(json.dumps(row) + "\n")
+                         f.flush()
+                         pending.unlink()
++                    summary["stages"].append({k:row[k] for k in ("goal","end_reason","start_tick","end_tick","decisions","sealed","timely","shaft_depth")})
++                    print(summary["stages"][-1], snapshot(env.state), flush=True)
++                    summary.update(frames=env.mem.ticks, decisions=len(trace), final=snapshot(env.state))
++                    (target/"trace.json").write_text(json.dumps(trace))
++                    (target/"summary.json").write_text(json.dumps(summary, indent=2))
+                     remaining -= row["decisions"]
+                     if stop:
+                         break
+@@ -233,6 +277,7 @@ def collect(args):
+ 
+ if __name__ == "__main__":
+     p = argparse.ArgumentParser()
++    p.add_argument("--run-id")
+     p.add_argument("--weights", default="runs/b/revised/skills.pt")
+     p.add_argument("--mock", action="store_true")
+     p.add_argument("--video", action="store_true", help="Save 256px MineRL frames at 20 fps")
+diff --git a/trail14.freeze b/trail14.freeze
+new file mode 100644
+index 0000000..bb38efa
+--- /dev/null
++++ b/trail14.freeze
+@@ -0,0 +1,53 @@
++87a450e107c64a1b539ba15121202ed0755092374074387d661572f4d97e2824  mc_rl/__init__.py
++2e30467c4eedf6a8c0b324fec86a9809ec864e3aabf30ad7633838e000cc049f  mc_rl/agents.py
++ceb05f8d4c4ede2364b6b5c6b4ac486d6de708eb75ec98606439693e792ea601  mc_rl/display.py
++2b7ac1fadd87fb76a33424a5ca1dda86a51ab2b43cc74ddd1bcd838bfa454b46  mc_rl/expert.py
++1c115e84578e99e8701f29b6d55a844fae7e212b41e1481c27b7a2880b78cf12  mc_rl/expert_v2.py
++95aff7a927aa4fd9b540a463d4d5422676595f579627e4bb6de5be6cd0952de3  mc_rl/features.py
++8916bac345d52542193cce62beb5c026d17569eadf3e7febaa491ee92374eb87  mc_rl/foliage12.py
++3a4494358c1a43a7446f2e301fea64e6b47e7c1e3a7e311757d09751eb389037  mc_rl/four_skills.py
++1d1d3aaf775e182f51dfeeca24c139a5afcf7160ef5481ae0a910c07193045ae  mc_rl/guided.py
++085da7d34ea3758039efa258419f042d310c49ef8c2b09bd49f638dcb54be86c  mc_rl/hierarchy.py
++282bc63809381a35ec69b79f143297d8dda68f4c28a5c50d654325d184df5169  mc_rl/imitation.py
++4c9e6125fb665353b80bb58da59ebd983d2efbf93e7ffcf51e094b19712d7902  mc_rl/macros.py
++686ad56788909916cfd2435f5f9eb934a61fc888e4b75c9c3f8943f33ba83775  mc_rl/mock_env.py
++bc05eb853b6548b8bed323189ac14a4e4ec4e01355f581994091ba782ede5343  mc_rl/models.py
++905225e2211faefd4e4dc76c1e3e44bd2690f344554db123632510ef7cc28812  mc_rl/ppo.py
++844535616a8dcc2d4022e6106c9e20a4b1cf6cf93b1254a743355d606ef78415  mc_rl/precision.py
++b035d01c7ce53b5f9df1113e053e6f9418c9ed1c00f0017c2d9dad933c4e1006  mc_rl/privileged.py
++18c2e03a6b29847a19c90fc2605cc3aabebc2789e8075c0c57a5843d65cef659  mc_rl/recovery.py
++e40440891abb82c0cb770d50276a354e404108040e53673b57388ff1dac74e00  mc_rl/render.py
++be4fe9eb35f40efc6f6591b0886125f5f29063c65c4ecaef82d4938f734c59ad  mc_rl/ridge.py
++bc8d06819c19004695c58be570999c64b118b3371893cd5235e337541d43f680  mc_rl/shelter_bc.py
++4c1d94fe98bca93674e835095794fea2c21c5ebf41a75b88103691767d271b91  mc_rl/skill_budget.py
++1ee52abd675517ed7c3f8528a9f050f6726bb5516e5aafa42043a571b17207eb  mc_rl/skill_policy.py
++c9b2acd2e6f0cbe7f6474167163ed3c4a026a1237eec22a3c109e74145306e54  mc_rl/stage_a.py
++ac69150b87b5ab598795459b5e413ac1aea5b658b26c4b755a306d726478de18  mc_rl/task_env.py
++db2f8602c262424678cf637633a49598235b4a3dd16264ef15b2bc69285f5c3a  mc_rl/tasks.py
++f0c1fd884a7c1d518cc4cebe70c8ae8b193c3a3a723fd1fea6f8e49d1b7c715a  mc_rl/trail.py
++b95fd6f60610b9a081a1bd1b532290b46cb08f20c05b6378498e4d5153b070b0  mc_rl/trail10.py
++0d4f08baeeea0e571a1631d841096232209d52b889992135309745492bc36c8e  mc_rl/trail11.py
++e6637c705fceaadef0c1416903f0a9728f84fdaae290c22af43813f349547ab9  mc_rl/trail12.py
++a1dc6b90cf54ea288db4ac9c7c45cbaf580a7b1382be0225d673d07018ad7759  mc_rl/trail14.py
++1b29649052419c01056cee31471011991cf8261294a245010327773f0ca0ef18  mc_rl/trail2.py
++15bde9fd2f7d32b2f29757a814a82d22a71692cfdd30861ef663a2638afcc19e  mc_rl/trail3.py
++60e9f98f7ab3054855e88fb5e73656199da09d898aabc8dd5217f6422f363659  mc_rl/trail4.py
++eb2bb54a87dfbefd3fe72fc1101b3912d664c53fc3bc0a2e11cb3e6d392138cc  mc_rl/trail5.py
++dbf5837bf4929747480780401953b89a9cc603938616d7bfed76981ae315b8cd  mc_rl/trail6.py
++f973b1eeae5b3514159e76c3bca012f87e33be6eea45454aa04e946ae0b2e8ad  mc_rl/trail7.py
++82c329d063100a630abf9ecbe46a118ed7a2811cd436afa181fc9c0a5f455f6b  mc_rl/trail8.py
++5ddc8700f358e07266b25a887622b2b90aae94e20d4a8905cc1b122999752d57  mc_rl/trail9.py
++ff55cabb03a26c1a35859de5a2021898d443a3860a552540dc4b1d344272038f  mc_rl/tree_net.py
++0d39ecdd70a906f185d3b634e4e36d2ff6461d985294cc9c7a5b2b5d2137ca19  mc_rl/trunk.py
++9e8a1e29e79e729e3ba53437c6022e3bc1f01d09859fc279a3c8dafcf726a6b2  mc_rl/vec_env.py
++3417de795665958c73e9a22a477a25a24352240d6a5a8adf4cf3d9d2fda07d78  mc_rl/foliage12.xml
++a085d055b03544bbb3b4bd06e27f3295f4f76f06588438d7816741ad80af714e  scripts/collect_attempts.py
++8ac83927f524c7dfda396525f0b8f5dbbb923742979a54f7442f015fec0a6ff4  experiment/ablate14.py
++895df17af05aa372b7d350122a3a3f0636502933a1f02484d75bf2739824f885  survive_day/__init__.py
++5709f9cd0906f3d07d917d26a9d8a81683e44fd71c457b218e71f87e2ba7dcfb  survive_day/constants.py
++8bcd11b8d6344e3f551235c7b704fd81a84a80b4b545886fc660769a354716b3  survive_day/eval.py
++e18a9ab1eac6068bd665aa32499ecaa3f02f3ddd52e714c07488e61ed501ae37  survive_day/scoring.py
++0367c90e5551314feebbc7df87beeaf1ee698d8f70597e902d60e1a988f9ae60  survive_day/survive_specs.py
++31d97f0b6ce098525c576128cc3a995590b7e0cb89ff8449a7eeee7a43ab9bb3  survive_day/wrappers.py
++6d1063043486159bfbdfacec851f9e71278bb7c5af2b43f6db21ccd111c96713  runs/b/revised/skills.pt
++b515abbebb7a0782a7047bca33a72ea88df92b19abc9793968498899715837b3  runs/b/tree/tree.pt
